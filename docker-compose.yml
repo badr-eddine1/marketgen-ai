@@ -1,0 +1,20 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16   # PostgreSQL + pgvector (utile pour le RAG en semaine 3)
+    environment:
+      POSTGRES_USER: marketgen
+      POSTGRES_PASSWORD: marketgen
+      POSTGRES_DB: marketgen
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+
+  api:
+    build: ./backend
+    env_file: ./backend/.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://marketgen:marketgen@db:5432/marketgen
+    ports: ["8000:8000"]
+    depends_on: [db]
+
+volumes:
+  pgdata:

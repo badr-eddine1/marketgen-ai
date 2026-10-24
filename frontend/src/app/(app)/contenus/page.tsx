@@ -1,0 +1,178 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { RefreshCw, Star, Trash2 } from "lucide-react";
+import { useProfiles } from "@/components/AppShell";
+import ContentPreview from "@/components/ContentPreview";
+import { api, type Content, type ContentBody, type ContentStatus, type Platform } from "@/lib/api";
+import { CONTENT_TYPES, PLATFORMS, RTL_LANGS, STATUSES, STATUS_STYLE } from "@/lib/labels";
+
+export default function ContenusPage() {
+  const { current } = useProfiles();
+  const [items, setItems] = useState<Content[]>([]);
+  const [platform, setPlatform] = useState<Platform | "">("");
+  const [status, setStatus] = useState<ContentStatus | "">("");
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    if (!current) return;
+    setItems(await api.contents({ profile_id: current.id, platform, status }));
+    setLoading(false);
+  }, [current, platform, status]);
+
+  useEffect(() => { load(); }, [load]);
+
+  if (!current) return null;
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <h1 className="font-display text-3xl">Mes contenus</h1>
+        <div className="flex gap-2">
+          <select aria-label="Filtrer par plateforme" className="input w-auto" value={platform}
+            onChange={(e) => setPlatform(e.target.value as Platform | "")}>
+            <option value="">Toutes les plateformes</option>
+            {Object.entries(PLATFORMS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+          <select aria-label="Filtrer par statut" className="input w-auto" value={status}
+            onChange={(e) => setStatus(e.target.value as ContentStatus | "")}>
+            <option value="">Tous les statuts</option>
+            {Object.entries(STATUSES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </div>
+      </header>
+
+      {!loading && items.length === 0 && (
+        <p className="card text-center text-stone-500">Aucun contenu pour l&apos;instant. Générez-en depuis l&apos;onglet « Générer ».</p>
+      )}
+
+      <ul className="space-y-3">
+        {items.map((c) => (
+          <li key={c.id} className="card p-0">
+            <button className="flex w-full items-center gap-3 p-4 text-left" aria-expanded={openId === c.id}
+              onClick={() => setOpenId(openId === c.id ? null : c.id)}>
+              {c.is_favorite && <Star className="h-4 w-4 shrink-0 fill-amber-400 text-amber-400" />}
+              <span className="min-w-0 flex-1">
+                <span dir={RTL_LANGS.includes(c.language) ? "rtl" : "ltr"} className="block truncate font-medium">
+                  {c.body.hook || c.body.text}
+                </span>
+                <span className="text-xs text-stone-500">
+                  {CONTENT_TYPES[c.type]} · {PLATFORMS[c.platform]}
+                  {c.scheduled_at && ` · ${new Date(c.scheduled_at).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" })}`}
+                </span>
+              </span>
+              <span className={`chip ${STATUS_STYLE[c.status]}`}>{STATUSES[c.status]}</span>
+            </button>
+            {openId === c.id && <Editor content={c} brand={current.name} onChange={load} />}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function toLocalInput(iso: string | null) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+function Editor({ content, brand, onChange }: { content: Content; brand: string; onChange: () => Promise<void> }) {
+  const [body, setBody] = useState<ContentBody>(content.body);
+  const [tags, setTags] = useState(content.body.hashtags.join(" "));
+  const [when, setWhen] = useState(toLocalInput(content.scheduled_at));
+  const [instruction, setInstruction] = useState("");
+  const [proposals, setProposals] = useState<ContentBody[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [error, setError] = useState("");
+  const rtl = RTL_LANGS.includes(content.language);
+  const draft: ContentBody = { ...body, hashtags: tags.split(/\s+/).filter(Boolean) };
+
+  async function act(fn: () => Promise<unknown>, ok: string) {
+    setBusy(true); setError(""); setMsg("");
+    try { await fn(); setMsg(ok); await onChange(); } catch (err) { setError((err as Error).message); }
+    finally { setBusy(false); }
+  }
+
+  async function regenerate() {
+    setBusy(true); setError("");
+    try { setProposals((await api.regenerate(content.id, instruction)).variants.map((v) => v.body)); }
+    catch (err) { setError((err as Error).message); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <div className="grid gap-5 border-t border-stone-100 p-4 lg:grid-cols-2">
+      <div className="space-y-3">
+        <div>
+          <label className="label" htmlFor={`text-${content.id}`}>Texte</label>
+          <textarea id={`text-${content.id}`} dir={rtl ? "rtl" : "ltr"} rows={7} className="input"
+            value={body.text} onChange={(e) => setBody({ ...body, text: e.target.value })} />
+        </div>
+        <div>
+          <label className="label" htmlFor={`cta-${content.id}`}>Appel à l&apos;action</label>
+          <input id={`cta-${content.id}`} dir={rtl ? "rtl" : "ltr"} className="input" value={body.cta}
+            onChange={(e) => setBody({ ...body, cta: e.target.value })} />
+        </div>
+        <div>
+          <label className="label" htmlFor={`tags-${content.id}`}>Hashtags</label>
+          <input id={`tags-${content.id}`} className="input" value={tags} onChange={(e) => setTags(e.target.value)} />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button className="btn-primary" disabled={busy}
+            onClick={() => act(() => api.updateContent(content.id, { body: draft }), "Modifications enregistrées.")}>
+            Enregistrer
+          </button>
+          <button className="btn-ghost" disabled={busy}
+            onClick={() => act(() => api.updateContent(content.id, { is_favorite: !content.is_favorite }), "")}>
+            <Star className="h-4 w-4" /> {content.is_favorite ? "Retirer des favoris" : "Favori"}
+          </button>
+          <button className="btn-ghost text-red-700" disabled={busy}
+            onClick={() => confirm("Supprimer ce contenu ?") && act(() => api.deleteContent(content.id), "")}>
+            <Trash2 className="h-4 w-4" /> Supprimer
+          </button>
+        </div>
+
+        <div className="grid gap-2 rounded-lg bg-stone-50 p-3 sm:grid-cols-[1fr_auto_auto]">
+          <div className="sm:col-span-3 text-sm font-medium">Planification</div>
+          <input type="datetime-local" aria-label="Date de publication" className="input" value={when}
+            onChange={(e) => setWhen(e.target.value)} />
+          <select aria-label="Statut" className="input w-auto" value={content.status}
+            onChange={(e) => act(() => api.updateContent(content.id, { status: e.target.value as ContentStatus }), "Statut mis à jour.")}>
+            {Object.entries(STATUSES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+          <button className="btn-ghost" disabled={busy || !when}
+            onClick={() => act(() => api.updateContent(content.id, { scheduled_at: new Date(when).toISOString() }), "Publication planifiée.")}>
+            Planifier
+          </button>
+        </div>
+
+        <div className="space-y-2 rounded-lg bg-clay-50 p-3">
+          <label className="text-sm font-medium" htmlFor={`regen-${content.id}`}>Réécrire avec l&apos;IA</label>
+          <div className="flex gap-2">
+            <input id={`regen-${content.id}`} className="input" placeholder="Plus court, plus drôle, ajouter l'adresse…"
+              value={instruction} onChange={(e) => setInstruction(e.target.value)} />
+            <button className="btn-primary" disabled={busy || !instruction.trim()} onClick={regenerate}>
+              <RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} /> Réécrire
+            </button>
+          </div>
+          {proposals.map((p, i) => (
+            <div key={i} className="rounded-lg border border-clay-100 bg-white p-3 text-sm">
+              <p dir={rtl ? "rtl" : "ltr"} className="whitespace-pre-wrap">{p.text}</p>
+              <button className="mt-2 text-sm font-medium text-clay-600 hover:underline" onClick={() => {
+                setBody(p); setTags(p.hashtags.join(" ")); setProposals([]);
+                setMsg("Proposition chargée : vérifiez puis cliquez sur Enregistrer.");
+              }}>Utiliser cette proposition</button>
+            </div>
+          ))}
+        </div>
+
+        {msg && <p className="text-sm text-emerald-700">{msg}</p>}
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      </div>
+      <ContentPreview body={draft} platform={content.platform} language={content.language} brand={brand} />
+    </div>
+  );
+}
