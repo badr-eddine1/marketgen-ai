@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, Upload } from "lucide-react";
+import BrandSection from "@/components/BrandSection";
 import { useProfiles } from "@/components/AppShell";
-import { api, type Language, type Profile, type Tone } from "@/lib/api";
+import { api, mediaUrl, type Language, type Profile, type Tone } from "@/lib/api";
 import { LANGUAGES, TONES } from "@/lib/labels";
 
 const EMPTY = {
   name: "", sector: "", description: "", values: "", location: "",
-  tone: "amical" as Tone, languages: ["fr"] as Language[],
+  tone: "amical" as Tone, languages: ["fr"] as Language[], colors: [] as string[],
 };
 const splitList = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 
@@ -23,7 +24,7 @@ export default function ProfilPage() {
   useEffect(() => {
     setForm(editing ? {
       name: editing.name, sector: editing.sector, description: editing.description, values: editing.values,
-      location: editing.location, tone: editing.tone, languages: editing.languages,
+      location: editing.location, tone: editing.tone, languages: editing.languages, colors: editing.colors,
     } : EMPTY);
   }, [editing?.id, creating]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -50,7 +51,7 @@ export default function ProfilPage() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl">{editing ? editing.name : "Nouvelle entreprise"}</h1>
-          <p className="text-stone-600">Ces informations guident le ton et le contenu générés par l&apos;IA.</p>
+          <p className="text-sand-600">Ces informations guident le ton et le contenu générés par l&apos;IA.</p>
         </div>
         {!creating && <button className="btn-ghost" onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> Autre entreprise</button>}
       </header>
@@ -94,23 +95,67 @@ export default function ProfilPage() {
               return (
                 <button type="button" key={l} aria-pressed={on}
                   onClick={() => set("languages", on ? form.languages.filter((x) => x !== l) : [...form.languages, l])}
-                  className={`chip border ${on ? "border-clay-500 bg-clay-50 text-clay-700" : "border-stone-300 text-stone-600"}`}>
+                  className={`chip border ${on ? "border-maj-500 bg-maj-50 text-maj-700" : "border-sand-300 text-sand-600"}`}>
                   {LANGUAGES[l]}
                 </button>
               );
             })}
           </div>
         </fieldset>
+        <div>
+          <span className="label">Couleurs de la marque</span>
+          <div className="flex flex-wrap items-center gap-2">
+            {[0, 1, 2].map((i) => (
+              <input key={i} type="color" aria-label={`Couleur ${i + 1}`}
+                className="h-9 w-12 cursor-pointer rounded border border-sand-300 bg-white p-0.5"
+                value={form.colors[i] ?? ["#4a3fd0", "#1b1846", "#f0ae2e"][i]}
+                onChange={(e) => {
+                  const colors = [...(form.colors.length ? form.colors : ["#4a3fd0", "#1b1846", "#f0ae2e"])];
+                  colors[i] = e.target.value;
+                  set("colors", colors);
+                }} />
+            ))}
+            <span className="text-xs text-sand-500">Utilisées pour les visuels</span>
+          </div>
+        </div>
+        {editing && <LogoField profile={editing} onChange={reload} />}
         <div className="flex items-center gap-3 md:col-span-2">
           <button className="btn-primary">{editing ? "Enregistrer" : "Créer le profil"}</button>
           {creating && profiles.length > 0 && <button type="button" className="btn-ghost" onClick={() => setCreating(false)}>Annuler</button>}
-          {msg && <span className="text-sm text-emerald-700">{msg}</span>}
-          {error && <span role="alert" className="text-sm text-red-700">{error}</span>}
+          {msg && <span className="text-sm text-mint">{msg}</span>}
+          {error && <span role="alert" className="text-sm text-rose">{error}</span>}
         </div>
       </form>
 
       {editing && <Products profile={editing} onChange={reload} />}
       {editing && <Audiences profile={editing} onChange={reload} />}
+      {editing && <BrandSection profile={editing} />}
+    </div>
+  );
+}
+
+function LogoField({ profile, onChange }: { profile: Profile; onChange: () => Promise<void> }) {
+  const [error, setError] = useState("");
+  return (
+    <div>
+      <span className="label">Logo</span>
+      <div className="flex items-center gap-3">
+        {profile.logo_url
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={mediaUrl(profile.logo_url)} alt="Logo" className="h-10 w-10 rounded border border-sand-200 object-contain" />
+          : <span className="h-10 w-10 rounded border border-dashed border-sand-300" />}
+        <label className="btn-ghost cursor-pointer">
+          <Upload className="h-4 w-4" /> {profile.logo_url ? "Changer" : "Importer"}
+          <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={async (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            setError("");
+            try { await api.uploadLogo(profile.id, file); await onChange(); }
+            catch (err) { setError((err as Error).message); }
+          }} />
+        </label>
+      </div>
+      {error && <p className="mt-1 text-xs text-rose">{error}</p>}
     </div>
   );
 }
@@ -138,15 +183,15 @@ function Products({ profile, onChange }: { profile: Profile; onChange: () => Pro
     <section className="card space-y-4">
       <h2 className="text-lg font-semibold">Produits et services</h2>
       {profile.products.length > 0 && (
-        <ul className="divide-y divide-stone-100">
+        <ul className="divide-y divide-sand-100">
           {profile.products.map((p) => (
             <li key={p.id} className="flex items-start justify-between gap-3 py-3">
               <div>
-                <p className="font-medium">{p.name}{p.price != null && <span className="ml-2 text-sm text-stone-500">{p.price} {p.currency}</span>}</p>
-                {p.description && <p className="text-sm text-stone-600">{p.description}</p>}
-                {p.features.length > 0 && <p className="text-xs text-stone-500">{p.features.join(" · ")}</p>}
+                <p className="font-medium">{p.name}{p.price != null && <span className="ml-2 text-sm text-sand-500">{p.price} {p.currency}</span>}</p>
+                {p.description && <p className="text-sm text-sand-600">{p.description}</p>}
+                {p.features.length > 0 && <p className="text-xs text-sand-500">{p.features.join(" · ")}</p>}
               </div>
-              <button aria-label={`Supprimer ${p.name}`} className="text-stone-400 hover:text-red-600"
+              <button aria-label={`Supprimer ${p.name}`} className="text-sand-400 hover:text-rose"
                 onClick={async () => { await api.deleteProduct(profile.id, p.id); await onChange(); }}>
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -160,7 +205,7 @@ function Products({ profile, onChange }: { profile: Profile; onChange: () => Pro
         <input className="input md:col-span-2" placeholder="Description courte" value={description} onChange={(e) => setDescription(e.target.value)} />
         <input className="input" placeholder="Caractéristiques, séparées par des virgules" value={features} onChange={(e) => setFeatures(e.target.value)} />
         <button className="btn-ghost"><Plus className="h-4 w-4" /> Ajouter le produit</button>
-        {error && <p role="alert" className="text-sm text-red-700 md:col-span-2">{error}</p>}
+        {error && <p role="alert" className="text-sm text-rose md:col-span-2">{error}</p>}
       </form>
     </section>
   );
@@ -182,14 +227,14 @@ function Audiences({ profile, onChange }: { profile: Profile; onChange: () => Pr
     <section className="card space-y-4">
       <div>
         <h2 className="text-lg font-semibold">Public cible</h2>
-        <p className="text-sm text-stone-500">La première cible est utilisée par défaut lors de la génération.</p>
+        <p className="text-sm text-sand-500">La première cible est utilisée par défaut lors de la génération.</p>
       </div>
       {profile.audiences.length > 0 && (
         <ul className="flex flex-wrap gap-2">
           {profile.audiences.map((a) => (
-            <li key={a.id} className="chip gap-2 bg-stone-100 py-1 text-stone-700">
+            <li key={a.id} className="chip gap-2 bg-sand-100 py-1 text-sand-700">
               {[a.age_range && `${a.age_range} ans`, a.region, a.interests.join(", ")].filter(Boolean).join(" · ") || a.name}
-              <button aria-label="Supprimer la cible" className="text-stone-400 hover:text-red-600"
+              <button aria-label="Supprimer la cible" className="text-sand-400 hover:text-rose"
                 onClick={async () => { await api.deleteAudience(profile.id, a.id); await onChange(); }}>
                 <Trash2 className="h-3 w-3" />
               </button>

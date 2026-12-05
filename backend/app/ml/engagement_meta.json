@@ -1,0 +1,118 @@
+{
+  "trained_at": "2026-10-24T19:56:13+00:00",
+  "dataset": "posts_synthetic.csv",
+  "synthetic_data": true,
+  "n_samples": 6000,
+  "labels": [
+    "faible",
+    "moyen",
+    "eleve"
+  ],
+  "features": [
+    "n_chars",
+    "n_words",
+    "n_lines",
+    "n_hashtags",
+    "n_emojis",
+    "n_mentions",
+    "has_question",
+    "has_exclamation",
+    "has_cta",
+    "has_number",
+    "has_price",
+    "hook_chars",
+    "upper_ratio",
+    "hour",
+    "is_evening",
+    "is_lunch",
+    "is_weekend",
+    "platform_instagram",
+    "platform_facebook",
+    "platform_linkedin",
+    "platform_tiktok"
+  ],
+  "metrics": {
+    "Régression logistique": {
+      "accuracy": 0.513,
+      "f1_macro": 0.499,
+      "roc_auc_ovr": 0.684,
+      "cv_f1_mean": 0.488,
+      "cv_f1_std": 0.019
+    },
+    "Random Forest": {
+      "accuracy": 0.518,
+      "f1_macro": 0.511,
+      "roc_auc_ovr": 0.714,
+      "cv_f1_mean": 0.513,
+      "cv_f1_std": 0.01
+    },
+    "XGBoost": {
+      "accuracy": 0.529,
+      "f1_macro": 0.523,
+      "roc_auc_ovr": 0.726,
+      "cv_f1_mean": 0.508,
+      "cv_f1_std": 0.013
+    }
+  },
+  "selected_model": "XGBoost",
+  "confusion_matrix": [
+    [
+      245,
+      104,
+      51
+    ],
+    [
+      131,
+      133,
+      136
+    ],
+    [
+      37,
+      106,
+      257
+    ]
+  ],
+  "top_features": {
+    "n_hashtags": 0.2362,
+    "is_evening": 0.2052,
+    "has_question": 0.1948,
+    "has_cta": 0.1264,
+    "n_emojis": 0.1182,
+    "hour": 0.107,
+    "n_chars": 0.0913,
+    "is_lunch": 0.0807,
+    "upper_ratio": 0.0776,
+    "n_lines": 0.0648
+  },
+  "real_data_validation": {
+    "dataset": "instagram_reels_clean.csv (Kaggle, 83 Reels réels)",
+    "f1_macro_transfert": 0.307,
+    "auc_binaire": {
+      "Régression logistique": {
+        "auc": 0.416,
+        "auc_hasard": 0.501,
+        "p_value": 0.847
+      },
+      "Random Forest": {
+        "auc": 0.409,
+        "auc_hasard": 0.501,
+        "p_value": 0.874
+      }
+    },
+    "validated": false
+  },
+  "real_model": {
+    "file": "engagement_real.json",
+    "trained_at": "2026-12-04T17:35:44+00:00",
+    "dataset": "instagram_data.csv (Kaggle, posts Instagram réels)",
+    "n_posts": 6740,
+    "n_comptes": 578,
+    "model": "4. Tout combiné (TF-IDF + variables, rég. logistique)",
+    "platforms": [
+      "instagram"
+    ],
+    "auc_binaire_comptes_inconnus": 0.576,
+    "p_value": 0.0099,
+    "f1_3_classes": 0.378
+  }
+}

@@ -1,5 +1,5 @@
 """Schémas Pydantic des requêtes et réponses de l'API."""
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -123,6 +123,8 @@ class GenerateIn(BaseModel):
     audience_id: int | None = None
     instructions: str = Field(default="", max_length=1000, description="Consigne libre")
     variants: int = Field(default=3, ge=1, le=5)
+    use_rag: bool = True
+    photo: dict | None = Field(default=None, description="Analyse d'une photo produit (POST /photos/analyze)")
 
 
 class GeneratedVariant(BaseModel):
@@ -130,6 +132,9 @@ class GeneratedVariant(BaseModel):
     body: dict
     char_count: int
     warnings: list[str] = []
+    safety: list[str] = []
+    score: dict | None = None
+    engagement: dict | None = None
 
 
 class GenerateOut(BaseModel):
@@ -140,6 +145,8 @@ class GenerateOut(BaseModel):
     content_type: ContentType
     language: Language
     variants: list[GeneratedVariant]
+    rag_sources: list[dict] = []
+    preferences_used: int = 0
 
 
 class RegenerateIn(BaseModel):
@@ -158,6 +165,9 @@ class ContentIn(BaseModel):
     campaign_id: int | None = None
     log_id: int | None = None
     selected_variant: int | None = None
+    image_url: str = ""
+    status: ContentStatus = "brouillon"
+    scheduled_at: datetime | None = None
 
 
 class ContentUpdate(BaseModel):
@@ -166,6 +176,7 @@ class ContentUpdate(BaseModel):
     scheduled_at: datetime | None = None
     campaign_id: int | None = None
     is_favorite: bool | None = None
+    image_url: str | None = None
 
 
 class ContentVersionOut(ORM):
@@ -187,8 +198,107 @@ class ContentOut(ORM):
     body: dict
     status: str
     scheduled_at: datetime | None
+    image_url: str = ""
     quality_score: float | None
+    score_details: dict | None = None
     engagement_pred: str | None
+    engagement_details: dict | None = None
     is_favorite: bool
     created_at: datetime
     updated_at: datetime
+
+
+# ---------- Visuels ----------
+class VisualIn(BaseModel):
+    profile_id: int
+    platform: Platform = "instagram"
+    image_prompt: str = Field(default="", max_length=2000)
+    headline: str = Field(default="", max_length=500)
+    provider: Literal["template", "pollinations", "openai", "gemini"] | None = None
+    base_image: str | None = Field(default=None, description="Photo importée à utiliser comme fond (/media/photos/…)")
+
+
+class PhotoAnalysisOut(BaseModel):
+    photo_url: str
+    analysis: dict
+    provider: str
+
+
+class VisualOut(BaseModel):
+    path: str
+    provider: str
+    warning: str = ""
+
+
+# ---------- Identité de marque (RAG) ----------
+class BrandTextIn(BaseModel):
+    title: str = Field(default="", max_length=255)
+    text: str = Field(min_length=20, max_length=200_000)
+    source_type: Literal["texte", "post"] = "texte"
+
+
+class BrandUrlIn(BaseModel):
+    url: str = Field(min_length=8, max_length=1000)
+
+
+class BrandDocumentOut(ORM):
+    id: int
+    source_type: str
+    title: str
+    source_url: str
+    created_at: datetime
+    n_chunks: int = 0
+    preview: str = ""
+
+
+class BrandSearchIn(BaseModel):
+    query: str = Field(min_length=2, max_length=500)
+
+
+# ---------- Campagnes ----------
+class CampaignIn(BaseModel):
+    profile_id: int
+    name: str = Field(min_length=2, max_length=160)
+    objective: Objective = "notoriete"
+    description: str = ""
+    start_date: date | None = None
+    end_date: date | None = None
+
+
+class CampaignUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=160)
+    objective: Objective | None = None
+    description: str | None = None
+    status: Literal["brouillon", "active", "terminee"] | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+
+
+class CampaignOut(ORM):
+    id: int
+    profile_id: int
+    name: str
+    objective: str
+    description: str
+    status: str
+    start_date: datetime | None
+    end_date: datetime | None
+    plan: dict | None = None
+    created_at: datetime
+    stats: dict = {}
+
+
+class PlanRequest(BaseModel):
+    profile_id: int
+    goal: str = Field(min_length=5, max_length=1000)
+    start_date: date | None = None
+    duration_days: int = Field(default=14, ge=3, le=60)
+    platforms: list[Platform] = Field(default_factory=lambda: ["instagram", "facebook"], min_length=1)
+    posts_per_week: int = Field(default=4, ge=1, le=10)
+    language: Language = "fr"
+    product_id: int | None = None
+
+
+class PlanApply(PlanRequest):
+    plan: dict
+    with_visuals: bool = True

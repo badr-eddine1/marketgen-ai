@@ -1,7 +1,10 @@
 """Configuration centralisée, lue depuis les variables d'environnement ou le fichier .env."""
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
 class Settings(BaseSettings):
@@ -17,6 +20,9 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 60 * 24
 
     cors_origins: str = "http://localhost:3000"
+    # URL publique de l'API, utilisée pour construire les liens vers les images générées
+    public_api_url: str = "http://localhost:8000"
+    media_dir: str = str(BACKEND_DIR / "media")
 
     # Fournisseur LLM : mock | openai | gemini | anthropic
     llm_provider: str = "mock"
@@ -25,7 +31,21 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     anthropic_api_key: str = ""
     llm_temperature: float = 0.8
-    llm_timeout_seconds: float = 60.0
+    llm_timeout_seconds: float = 90.0
+
+    # Embeddings pour le RAG : local (sans clé) | openai | gemini
+    embedding_provider: str = "local"
+    rag_top_k: int = 4
+    rag_min_score: float = 0.08
+
+    # Visuels : template (sans clé) | pollinations (gratuit, en ligne) | openai | gemini
+    image_provider: str = "template"
+
+    # Évaluation automatique par un LLM juge (désactivable pour économiser des appels)
+    judge_enabled: bool = True
+
+    # Garde-fous de coûts
+    daily_generation_limit: int = 200
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -1,39 +1,98 @@
 @import "tailwindcss";
 
+/* ─────────────────────────────────────────────────────────────
+   Atelier Majorelle — identité visuelle de MarketGen AI
+   Bleu Majorelle (jardin Majorelle, Marrakech), encre indigo,
+   safran et menthe ; motif signature : l'étoile à 8 branches du zellige.
+   ───────────────────────────────────────────────────────────── */
 @theme {
-  --color-ink: #1f1a17;
-  --color-paper: #faf7f2;
-  --color-clay-50: #fbf1ec;
-  --color-clay-100: #f5ddd1;
-  --color-clay-500: #c2532d;
-  --color-clay-600: #a8441f;
-  --color-clay-700: #873519;
-  --font-sans: ui-sans-serif, "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-  --font-display: Georgia, "Times New Roman", serif;
+  --color-ink: #1b1846;
+  --color-paper: #f4f5fa;
+  --color-saffron: #f0ae2e;
+  --color-mint: #23946f;
+  --color-rose: #d2405c;
+
+  /* Bleu Majorelle */
+  --color-maj-50: #eeedfc;
+  --color-maj-100: #dcd9f8;
+  --color-maj-200: #b9b3f1;
+  --color-maj-500: #4a3fd0;
+  --color-maj-600: #3d32b6;
+  --color-maj-700: #302791;
+  --color-maj-900: #1b1846;
+
+  /* Neutres froids, teintés d'indigo */
+  --color-sand-50: #f8f8fc;
+  --color-sand-100: #eeeff6;
+  --color-sand-200: #e1e2ee;
+  --color-sand-300: #c9cadc;
+  --color-sand-400: #9c9db8;
+  --color-sand-500: #737491;
+  --color-sand-600: #575873;
+  --color-sand-700: #3f405a;
+  --color-sand-900: #1b1846;
+
+  --font-sans: var(--font-readex), "Segoe UI", system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-readex), system-ui, sans-serif;
+
+  --radius-panel: 14px;
+  --radius-field: 9px;
 }
 
 body {
   background: var(--color-paper);
   color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
 }
 
-@utility card { @apply rounded-xl border border-stone-200 bg-white p-5; }
-@utility label { @apply mb-1 block text-sm font-medium text-stone-700; }
-@utility input {
-  @apply w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none
-    transition focus:border-clay-500 focus:ring-2 focus:ring-clay-100;
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+  font-variation-settings: "wdth" 88, "opsz" 48;
+  letter-spacing: -0.02em;
 }
+
+::selection { background: var(--color-saffron); color: var(--color-ink); }
+
+:focus-visible {
+  outline: 2px solid var(--color-saffron);
+  outline-offset: 2px;
+}
+
+/* Panneau : bordure fine teintée, pas d'ombre */
+@utility card {
+  @apply rounded-[var(--radius-panel)] border border-sand-200 bg-white p-5;
+}
+@utility label { @apply mb-1.5 block text-[13px] font-medium text-sand-700; }
+@utility input {
+  @apply w-full rounded-[var(--radius-field)] border border-sand-300 bg-sand-50 px-3 py-2 text-sm text-ink
+    outline-none transition-colors placeholder:text-sand-400 focus:border-maj-500 focus:bg-white;
+}
+
+/* Boutons « touche » : un relief inférieur qui s'enfonce au clic */
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium
-    transition disabled:cursor-not-allowed disabled:opacity-50;
+  @apply relative inline-flex select-none items-center justify-center gap-2 rounded-[10px] px-4 py-2 text-sm font-medium
+    transition-[transform,box-shadow,background-color] duration-100 disabled:cursor-not-allowed disabled:opacity-45;
 }
 @utility btn-primary {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium
-    transition disabled:cursor-not-allowed disabled:opacity-50 bg-clay-500 text-white hover:bg-clay-600;
+  @apply relative inline-flex select-none items-center justify-center gap-2 rounded-[10px] px-4 py-2 text-sm font-medium
+    transition-[transform,box-shadow,background-color] duration-100 disabled:cursor-not-allowed disabled:opacity-45
+    bg-maj-500 text-white hover:bg-maj-600;
+  box-shadow: 0 3px 0 var(--color-maj-900);
+  &:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--color-maj-900); }
 }
 @utility btn-ghost {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium
-    transition disabled:cursor-not-allowed disabled:opacity-50 border border-stone-300 bg-white
-    text-stone-700 hover:bg-stone-50;
+  @apply relative inline-flex select-none items-center justify-center gap-2 rounded-[10px] px-4 py-2 text-sm font-medium
+    transition-[transform,box-shadow,background-color] duration-100 disabled:cursor-not-allowed disabled:opacity-45
+    border border-sand-300 bg-white text-ink hover:border-sand-400 hover:bg-sand-50;
+  box-shadow: 0 2px 0 var(--color-sand-200);
+  &:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
 }
-@utility chip { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium; }
+@utility chip { @apply inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium; }
+
+/* Étoile du bouton « Générer » : un huitième de tour au survol */
+.khatam-spin { transition: transform 400ms cubic-bezier(.3, 1.4, .5, 1); }
+button:hover .khatam-spin, a:hover .khatam-spin { transform: rotate(45deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .khatam-spin, .btn-primary, .btn-ghost { transition: none !important; }
+}

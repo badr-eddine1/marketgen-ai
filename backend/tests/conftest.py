@@ -8,6 +8,9 @@ _db_file = os.path.join(tempfile.mkdtemp(), "test.db")
 os.environ["DATABASE_URL"] = f"sqlite:///{_db_file}"
 os.environ["LLM_PROVIDER"] = "mock"
 os.environ["JWT_SECRET"] = "test-secret-suffisamment-long-pour-hs256"
+os.environ["MEDIA_DIR"] = os.path.join(tempfile.mkdtemp(), "media")
+os.environ["IMAGE_PROVIDER"] = "template"
+os.environ["EMBEDDING_PROVIDER"] = "local"
 
 from fastapi.testclient import TestClient  # noqa: E402
 

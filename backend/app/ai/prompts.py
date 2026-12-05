@@ -1,8 +1,8 @@
 """Construction des prompts structurés (IA-1) et exemples multilingues (IA-4).
 
-Le prompt est assemblé à partir de blocs indépendants : identité de marque, produit, cible,
-règles de la plateforme, langue, format de sortie. Chaque bloc peut évoluer séparément
-(ex. le bloc « style de marque » sera alimenté par le RAG en semaine 3).
+Le prompt est assemblé à partir de blocs indépendants : identité de marque, extraits de marque
+retrouvés par le RAG (IA-3), contenus validés par l'utilisateur (IA-6), produit, cible, règles de la
+plateforme, langue et format de sortie.
 """
 import json
 from dataclasses import dataclass, field
@@ -28,7 +28,9 @@ class GenerationContext:
     instructions: str = ""
     # Régénération : contenu de départ et consigne de modification
     previous: dict | None = None
-    brand_examples: list[str] = field(default_factory=list)  # rempli par le RAG (semaine 3)
+    brand_examples: list[str] = field(default_factory=list)  # extraits retrouvés par le RAG (IA-3)
+    preferred_examples: list[str] = field(default_factory=list)  # contenus validés/édités (IA-6)
+    photo: dict | None = None  # analyse d'une photo produit fournie par l'utilisateur
 
 
 # Exemples courts pour guider le style en darija (few-shot). À enrichir avec ton propre corpus.
@@ -97,6 +99,18 @@ def build_user_prompt(ctx: GenerationContext) -> str:
             f"Caractéristiques : {', '.join(p.get('features') or [])}",
         ]))
 
+    if ctx.photo:
+        ph = ctx.photo
+        blocks.append(_block("Photo du produit fournie par l'utilisateur (analysée par un modèle de vision)", [
+            f"Produit visible : {ph.get('product_name', '')}",
+            f"Description : {ph.get('description', '')}",
+            f"Détails visibles : {', '.join(ph.get('features') or [])}",
+            f"Couleurs : {', '.join(ph.get('colors') or [])}",
+            f"Style : {ph.get('style', '')}",
+            f"Usages : {', '.join(ph.get('use_cases') or [])}",
+            "La publication accompagnera CETTE photo : décris ce qu'on y voit, n'invente rien d'invisible",
+        ]))
+
     if ctx.audience:
         a = ctx.audience
         blocks.append(_block("Public cible", [
@@ -106,8 +120,20 @@ def build_user_prompt(ctx: GenerationContext) -> str:
         ]))
 
     if ctx.brand_examples:
-        examples = "\n".join(f"« {e} »" for e in ctx.brand_examples[:5])
-        blocks.append(f"## Exemples du style de la marque (à imiter, sans copier)\n{examples}")
+        examples = "\n\n".join(f"« {e} »" for e in ctx.brand_examples[:5])
+        blocks.append(
+            "## Extraits de la marque (site, anciens posts, documents)\n"
+            "Inspire-toi de leur vocabulaire, de leur ton et des informations factuelles qu'ils "
+            "contiennent. Ne les recopie pas.\n" + examples
+        )
+
+    if ctx.preferred_examples:
+        examples = "\n\n".join(f"« {e} »" for e in ctx.preferred_examples[:3])
+        blocks.append(
+            "## Contenus déjà validés ou corrigés par l'utilisateur (ses préférences)\n"
+            "Reprends leur style, leur longueur et leur structure : ils reflètent ce que l'utilisateur "
+            "préfère.\n" + examples
+        )
 
     blocks.append(_block(f"Plateforme : {rules.label}", [
         f"Style attendu : {rules.style}",

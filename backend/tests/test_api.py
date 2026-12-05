@@ -158,12 +158,12 @@ class FlakyProvider(LLMProvider):
         super().__init__(get_settings())
         self.calls = 0
 
-    def complete_json(self, system, user, ctx=None):
+    def complete_json(self, system, user, mock=None, temperature=None):
         self.calls += 1
         if self.calls == 1:
             return "désolé, voici {pas du json"
         assert "Correction demandée" in user
-        return MockProvider(get_settings()).complete_json(system, user, ctx)
+        return MockProvider(get_settings()).complete_json(system, user, mock)
 
 
 def test_regeneration_automatique_si_json_invalide():

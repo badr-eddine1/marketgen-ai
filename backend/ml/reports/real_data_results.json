@@ -1,0 +1,59 @@
+{
+  "A_transfert_synthetique": {
+    "f1_macro": 0.307
+  },
+  "B_reel_cv": {
+    "Hasard (tirage aléatoire)": {
+      "mean": 0.336,
+      "std": 0.113
+    },
+    "Régression logistique": {
+      "mean": 0.326,
+      "std": 0.101
+    },
+    "Random Forest": {
+      "mean": 0.243,
+      "std": 0.099
+    },
+    "XGBoost": {
+      "mean": 0.225,
+      "std": 0.107
+    }
+  },
+  "C_createur_inconnu": {
+    "Hasard (tirage aléatoire)": {
+      "mean": 0.325,
+      "std": 0.132
+    },
+    "Régression logistique": {
+      "mean": 0.319,
+      "std": 0.056
+    },
+    "Random Forest": {
+      "mean": 0.22,
+      "std": 0.044
+    },
+    "XGBoost": {
+      "mean": 0.215,
+      "std": 0.032
+    }
+  },
+  "D_hybride_xgboost": {
+    "mean": 0.246,
+    "std": 0.098
+  },
+  "E_binaire_permutation": {
+    "Régression logistique": {
+      "auc": 0.416,
+      "auc_hasard": 0.501,
+      "p_value": 0.847
+    },
+    "Random Forest": {
+      "auc": 0.409,
+      "auc_hasard": 0.501,
+      "p_value": 0.874
+    }
+  },
+  "signal_significatif": false,
+  "modele_retenu": "aucun (modèle simulé conservé, signalé comme non validé)"
+}

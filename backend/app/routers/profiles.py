@@ -1,7 +1,13 @@
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+import io
+import uuid
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
+from PIL import Image, UnidentifiedImageError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.database import get_db
 from app.deps import get_current_user, get_owned_profile
 from app.models import Audience, BusinessProfile, Product, User
@@ -59,6 +65,28 @@ def delete_profile(profile: BusinessProfile = Depends(get_owned_profile), db: Se
     db.delete(profile)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{profile_id}/logo", response_model=ProfileOut)
+async def upload_logo(file: UploadFile = File(...), profile: BusinessProfile = Depends(get_owned_profile),
+                      db: Session = Depends(get_db)):
+    data = await file.read()
+    if len(data) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Logo trop volumineux (5 Mo maximum)")
+    try:
+        img = Image.open(io.BytesIO(data))
+        img.load()
+    except (UnidentifiedImageError, OSError) as exc:
+        raise HTTPException(status_code=422, detail="Fichier image invalide") from exc
+    img.thumbnail((800, 800))
+    out_dir = Path(get_settings().media_dir) / "logos"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    name = f"{uuid.uuid4().hex}.png"
+    img.convert("RGBA").save(out_dir / name, "PNG")
+    profile.logo_url = f"/media/logos/{name}"
+    db.commit()
+    db.refresh(profile)
+    return profile
 
 
 # ---------- Produits ----------

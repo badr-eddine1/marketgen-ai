@@ -1,0 +1,119 @@
+{
+  "n_posts": 6740,
+  "n_comptes": 578,
+  "modeles": {
+    "1. Forme + horaire (XGBoost)": {
+      "auc_binaire": 0.514,
+      "auc_std": 0.019,
+      "f1_3_classes": 0.34,
+      "f1_std": 0.009
+    },
+    "2. Forme + horaire + type de média (XGBoost)": {
+      "auc_binaire": 0.542,
+      "auc_std": 0.013,
+      "f1_3_classes": 0.357,
+      "f1_std": 0.009
+    },
+    "3. Contenu du texte (TF-IDF + rég. logistique)": {
+      "auc_binaire": 0.534,
+      "auc_std": 0.009,
+      "f1_3_classes": 0.354,
+      "f1_std": 0.019
+    },
+    "4. Tout combiné (TF-IDF + variables, rég. logistique)": {
+      "auc_binaire": 0.576,
+      "auc_std": 0.008,
+      "f1_3_classes": 0.378,
+      "f1_std": 0.014
+    }
+  },
+  "transfert_modele_actuel": {
+    "auc_binaire": 0.483,
+    "f1_3_classes": 0.251
+  },
+  "meilleur_modele": "4. Tout combiné (TF-IDF + variables, rég. logistique)",
+  "permutation": {
+    "auc": 0.576,
+    "auc_hasard_moyenne": 0.5,
+    "auc_hasard_max": 0.518,
+    "p_value": 0.0099,
+    "n_permutations": 100
+  },
+  "signal_significatif": true,
+  "mots_positifs": [
+    "lovely",
+    "cake",
+    "architecture",
+    "2018",
+    "good morning",
+    "iceland",
+    "back",
+    "one is",
+    "dior",
+    "horse",
+    "ur fav",
+    "no",
+    "which one",
+    "cat",
+    "wearing"
+  ],
+  "mots_negatifs": [
+    "ad",
+    "look",
+    "vocês",
+    "code",
+    "merci",
+    "go",
+    "are you",
+    "how",
+    "key",
+    "nyc",
+    "50",
+    "their",
+    "tips",
+    "autumn",
+    "and"
+  ],
+  "variables_importantes": [
+    [
+      "multiple_images",
+      8.29
+    ],
+    [
+      "is_video",
+      7.11
+    ],
+    [
+      "has_cta",
+      3.5
+    ],
+    [
+      "hook_chars",
+      3.5
+    ],
+    [
+      "n_chars",
+      3.45
+    ],
+    [
+      "has_question",
+      3.39
+    ],
+    [
+      "n_mentions",
+      3.35
+    ],
+    [
+      "hour",
+      3.32
+    ]
+  ],
+  "effet_video": {
+    "image": 0.531,
+    "vidéo": 0.422
+  },
+  "effet_carrousel": {
+    "simple": 0.452,
+    "carrousel": 0.565
+  }
+}

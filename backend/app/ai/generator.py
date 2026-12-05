@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pydantic import ValidationError
 
 from app.ai.llm import LLMError, LLMProvider
+from app.ai.mock import mock_variants
 from app.ai.platforms import MarketingContent, check_constraints
 from app.ai.prompts import SYSTEM_PROMPT, GenerationContext, build_user_prompt
 
@@ -80,7 +81,7 @@ def generate(provider: LLMProvider, ctx: GenerationContext) -> GenerationResult:
     start = time.perf_counter()
 
     for attempt in range(1, MAX_ATTEMPTS + 1):
-        raw = provider.complete_json(SYSTEM_PROMPT, prompt, ctx)
+        raw = provider.complete_json(SYSTEM_PROMPT, prompt, mock=lambda: mock_variants(ctx))
         valid, problems = parse_variants(raw, ctx.platform, ctx.content_type)
         if len(valid) >= ctx.variants or (valid and attempt == MAX_ATTEMPTS):
             break

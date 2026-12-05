@@ -4,29 +4,33 @@ Lancer en local : uvicorn app.main:app --reload
 Documentation interactive : http://localhost:8000/docs
 """
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
+from app.ai.embeddings import get_embedder
 from app.ai.llm import get_provider
 from app.config import get_settings
-from app.database import Base, engine
-from app.routers import auth, contents, generation, profiles
+from app.database import init_db
+from app.ml.engagement import model_info
+from app.routers import auth, brand, campaigns, contents, generation, profiles
 
 settings = get_settings()
+Path(settings.media_dir).mkdir(parents=True, exist_ok=True)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    # Création automatique des tables (suffisant pour le MVP ; Alembic possible ensuite)
-    Base.metadata.create_all(bind=engine)
+    init_db()  # crée les tables et ajoute les colonnes manquantes
     yield
 
 
 app = FastAPI(
     title=settings.app_name,
     description="API de génération intelligente de contenu marketing",
-    version="0.1.0",
+    version="1.0.0",
     lifespan=lifespan,
 )
 
@@ -40,11 +44,30 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(profiles.router)
+app.include_router(brand.router)
 app.include_router(contents.router)
 app.include_router(generation.router)
+app.include_router(campaigns.router)
+app.mount("/media", StaticFiles(directory=settings.media_dir), name="media")
 
 
 @app.get("/health", tags=["Système"])
 def health():
     provider = get_provider()
-    return {"status": "ok", "llm_provider": provider.name, "llm_model": provider.model}
+    try:
+        embedder = get_embedder().name
+    except Exception as exc:  # clé manquante pour les embeddings distants
+        embedder = f"erreur : {exc}"
+    meta = model_info() or {}
+    xgb = (meta.get("metrics") or {}).get("XGBoost", {})
+    return {
+        "status": "ok",
+        "llm_provider": provider.name,
+        "llm_model": provider.model,
+        "embedding": embedder,
+        "image_provider": settings.image_provider,
+        "judge_enabled": settings.judge_enabled,
+        "engagement_model": {"trained": bool(meta), "synthetic_data": meta.get("synthetic_data"),
+                             "f1_macro": xgb.get("f1_macro"), "roc_auc": xgb.get("roc_auc_ovr"),
+                             "n_samples": meta.get("n_samples")},
+    }

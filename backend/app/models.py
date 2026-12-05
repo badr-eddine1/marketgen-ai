@@ -1,7 +1,7 @@
 """Modèle de données (section 7 du cahier des charges).
 
-Semaine 1 : User, BusinessProfile, Product, Audience, Campaign, Content, ContentVersion, GenerationLog.
-BrandDocument / BrandChunk (RAG) arrivent en semaine 3.
+User, BusinessProfile, Product, Audience, BrandDocument, BrandChunk (RAG), Campaign, Content,
+ContentVersion, GenerationLog.
 """
 from datetime import datetime, timezone
 
@@ -56,6 +56,9 @@ class BusinessProfile(Base):
     campaigns: Mapped[list["Campaign"]] = relationship(
         back_populates="profile", cascade="all, delete-orphan"
     )
+    documents: Mapped[list["BrandDocument"]] = relationship(
+        back_populates="profile", cascade="all, delete-orphan"
+    )
 
 
 class Product(Base):
@@ -91,6 +94,45 @@ class Audience(Base):
     profile: Mapped[BusinessProfile] = relationship(back_populates="audiences")
 
 
+class BrandDocument(Base):
+    """Contenu de marque importé (anciens posts, site web, PDF) pour le RAG (IA-3)."""
+
+    __tablename__ = "brand_documents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile_id: Mapped[int] = mapped_column(
+        ForeignKey("business_profiles.id", ondelete="CASCADE"), index=True
+    )
+    source_type: Mapped[str] = mapped_column(String(20))  # texte | url | pdf | post
+    title: Mapped[str] = mapped_column(String(255), default="")
+    source_url: Mapped[str] = mapped_column(String(1000), default="")
+    raw_text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    profile: Mapped[BusinessProfile] = relationship(back_populates="documents")
+    chunks: Mapped[list["BrandChunk"]] = relationship(
+        back_populates="document", cascade="all, delete-orphan"
+    )
+
+
+class BrandChunk(Base):
+    """Extrait vectorisé d'un document de marque."""
+
+    __tablename__ = "brand_chunks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("brand_documents.id", ondelete="CASCADE"), index=True
+    )
+    profile_id: Mapped[int] = mapped_column(Integer, index=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    text: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[list] = mapped_column(JSON)
+    embedding_model: Mapped[str] = mapped_column(String(80), index=True)
+
+    document: Mapped[BrandDocument] = relationship(back_populates="chunks")
+
+
 class Campaign(Base):
     __tablename__ = "campaigns"
 
@@ -102,7 +144,10 @@ class Campaign(Base):
     objective: Mapped[str] = mapped_column(String(50), default="notoriete")
     start_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     end_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    status: Mapped[str] = mapped_column(String(20), default="active")
+    status: Mapped[str] = mapped_column(String(20), default="active")  # brouillon | active | terminee
+    description: Mapped[str] = mapped_column(Text, default="")
+    plan: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # plan produit par l'agent (IA-8)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     profile: Mapped[BusinessProfile] = relationship(back_populates="campaigns")
     contents: Mapped[list["Content"]] = relationship(back_populates="campaign")
@@ -128,8 +173,11 @@ class Content(Base):
     body: Mapped[dict] = mapped_column(JSON)  # sortie structurée validée
     status: Mapped[str] = mapped_column(String(20), default="brouillon")  # brouillon|pret|planifie|publie
     scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    image_url: Mapped[str] = mapped_column(String(500), default="")
     quality_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    score_details: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     engagement_pred: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    engagement_details: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     is_favorite: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
@@ -171,4 +219,6 @@ class GenerationLog(Base):
     success: Mapped[bool] = mapped_column(default=True)
     error: Mapped[str] = mapped_column(Text, default="")
     selected_variant: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    kind: Mapped[str] = mapped_column(String(20), default="generation")  # generation|juge|plan|image|embedding
+    evaluations: Mapped[list | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
