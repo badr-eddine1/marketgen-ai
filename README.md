@@ -6,7 +6,7 @@ en français, arabe, anglais et darija. Elle note chaque variante, prédit son e
 visuel, puis organise le tout dans un calendrier éditorial. Un agent IA peut aussi planifier une
 campagne complète à partir d'un simple objectif.
 
-> Projet EMSI Marrakech — 4e année IA & Data Science · Badr-Eddine Ait Benijja
+
 
 ## Fonctionnalités
 
