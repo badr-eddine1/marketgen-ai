@@ -230,3 +230,11 @@ def test_photo_refus_fichier_invalide_et_chemin_hors_dossier(client, auth, profi
     for bad in ("/media/photos/../logos/x.png", "/etc/passwd", "/media/photos/inexistant.jpg"):
         r = client.post("/visuals", headers=auth, json={"profile_id": pid, "base_image": bad})
         assert r.status_code == 404, bad
+
+
+def test_garde_fous_pas_de_fausse_remise_dans_100_pourcent():
+    from app.ai.safety import check_content
+    assert check_content("Laine 100% naturelle, 100 % faite main", context_text="") == []
+    assert check_content("Profitez de -30% ce week-end", context_text="")
+    assert check_content("Remise de 15 % aujourd'hui", context_text="")
+    assert check_content("Remise de 15 % aujourd'hui", context_text="code -15%") == []

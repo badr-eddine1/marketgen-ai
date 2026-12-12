@@ -18,7 +18,7 @@ RISKY_PATTERNS: list[tuple[str, str]] = [
 ]
 
 _PRICE = re.compile(r"(\d[\d\s.,]*)\s?(?:dh|dhs|mad|درهم|dirhams?|€|eur)\b", re.IGNORECASE)
-_PERCENT = re.compile(r"[-–]?\s?(\d{1,2})\s?%")
+_PERCENT = re.compile(r"(?<![\d.,])[-–]?\s?(\d{1,2})\s?%")  # pas « 00 % » au milieu de « 100 % »
 
 
 def _num(value: str) -> float | None:

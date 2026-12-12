@@ -7,15 +7,18 @@ Produit les indicateurs du cahier des charges (§8.5) :
 - effet du RAG : cohérence de marque avec / sans extraits de marque
 - part des contenus signalés par les garde-fous
 
-Usage : python ml/evaluate_generation.py [--n 2]   (n = répétitions par combinaison)
+Usage : python ml/evaluate_generation.py [--n 2] [--pause 4] [--retries 2] [--retry-wait 60]
+  n = répétitions par combinaison, pause = secondes entre deux appels (quota gratuit Gemini)
+  retries = nouveaux passages sur les combinaisons en échec (503 surcharge), après retry-wait secondes
 Résultat : ml/reports/generation_report.md
 """
 import argparse
+import re
 import statistics
 import sys
 import tempfile
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -45,44 +48,76 @@ BRAND_DOC = ("Chez Baoui Store, chaque tapis raconte l'histoire d'une artisane d
              "avec chaleur, sans jargon.")
 PLATFORMS = ["instagram", "facebook", "linkedin", "tiktok"]
 LANGUAGES = ["fr", "darija", "ar"]
+# Tout ce que l'utilisateur a fourni, comme dans l'application (services._context_text) :
+# un prix ou une remise présents ici ne sont pas considérés comme inventés.
+CONTEXT_TEXT = " ".join([BRAND_DOC, BRAND["description"], PRODUCT["description"], *PRODUCT["features"],
+                         f"{PRODUCT['price']} {PRODUCT['currency']}"])
+
+
+def _short_error(message: str) -> str:
+    """Résume une erreur fournisseur (code HTTP + début du message)."""
+    m = re.search(r"répondu (\d{3})", message)
+    if m:
+        code = m.group(1)
+        label = {"429": "quota par minute dépassé", "503": "service surchargé", "504": "délai dépassé"}.get(code, "")
+        return f"HTTP {code} {label}".strip()
+    return message[:100]
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--n", type=int, default=1, help="répétitions par combinaison")
+    parser.add_argument("--pause", type=float, default=4.0, help="secondes de pause entre deux combinaisons")
+    parser.add_argument("--retries", type=int, default=2, help="nouveaux passages sur les combinaisons en échec")
+    parser.add_argument("--retry-wait", type=float, default=60.0, help="secondes d'attente avant chaque nouveau passage")
     args = parser.parse_args()
     provider = get_provider()
     print(f"Fournisseur : {provider.name} ({provider.model})")
     rows = []
-    for platform in PLATFORMS:
-        for language in LANGUAGES:
-            for use_rag in (True, False):
-                for _ in range(args.n):
-                    ctx = GenerationContext(**BRAND, platform=platform, content_type="post", objective="vente",
-                                            language=language, variants=2, product=PRODUCT, audience=AUDIENCE,
-                                            brand_examples=chunk_text(BRAND_DOC) if use_rag else [])
-                    t0 = time.perf_counter()
-                    try:
-                        res = generate(provider, ctx)
-                    except LLMError as exc:
-                        rows.append({"platform": platform, "language": language, "rag": use_rag, "ok": False,
-                                     "error": str(exc)})
-                        continue
-                    latency = time.perf_counter() - t0
-                    contents = [v.content for v in res.variants]
-                    evals, _ = evaluate(provider, ctx, contents)
-                    for c, ev in zip(contents, evals):
-                        rows.append({
-                            "platform": platform, "language": language, "rag": use_rag, "ok": True,
-                            "first_try": res.attempts == 1, "latency": latency, "score": ev["total"],
-                            "criteria": {k: v["score"] for k, v in ev["criteria"].items()},
-                            "flagged": bool(check_content(c.full_text(), product_price=PRODUCT["price"],
-                                                          context_text=BRAND_DOC)),
-                        })
-                    print(f"  {platform:9s} {language:7s} rag={use_rag!s:5s} → {[e['total'] for e in evals]}")
+
+    def run_combo(platform: str, language: str, use_rag: bool) -> bool:
+        """Génère et évalue une combinaison ; renvoie False si le fournisseur a échoué."""
+        ctx = GenerationContext(**BRAND, platform=platform, content_type="post", objective="vente",
+                                language=language, variants=2, product=PRODUCT, audience=AUDIENCE,
+                                brand_examples=chunk_text(BRAND_DOC) if use_rag else [])
+        t0 = time.perf_counter()
+        try:
+            res = generate(provider, ctx)
+            latency = time.perf_counter() - t0
+            contents = [v.content for v in res.variants]
+            evals, _ = evaluate(provider, ctx, contents)
+        except LLMError as exc:
+            print(f"  {platform:9s} {language:7s} rag={use_rag!s:5s} → ÉCHEC : {str(exc)[:120]}")
+            failed.append({"platform": platform, "language": language, "rag": use_rag, "error": str(exc)})
+            return False
+        for c, ev in zip(contents, evals):
+            flags = check_content(c.full_text(), product_price=PRODUCT["price"], context_text=CONTEXT_TEXT)
+            rows.append({
+                "platform": platform, "language": language, "rag": use_rag, "ok": True,
+                "first_try": res.attempts == 1, "latency": latency, "score": ev["total"],
+                "criteria": {k: v["score"] for k, v in ev["criteria"].items()},
+                "flagged": bool(flags), "flags": flags,
+            })
+        print(f"  {platform:9s} {language:7s} rag={use_rag!s:5s} → {[e['total'] for e in evals]}")
+        return True
+
+    todo = [(p, lang, rag) for p in PLATFORMS for lang in LANGUAGES for rag in (True, False) for _ in range(args.n)]
+    failed: list[dict] = []
+    for k in range(args.retries + 1):
+        if k:
+            print(f"\nNouvel essai de {len(todo)} combinaison(s) en échec dans {args.retry_wait:.0f} s…")
+            time.sleep(args.retry_wait)
+        failed = []
+        for i, combo in enumerate(todo):
+            if i:
+                time.sleep(args.pause)
+            run_combo(*combo)
+        todo = [(f["platform"], f["language"], f["rag"]) for f in failed]
+        if not todo:
+            break
+    rows += [{**f, "ok": False} for f in failed]   # échecs définitifs uniquement
 
     ok = [r for r in rows if r["ok"]]
-    calls = len({(r["platform"], r["language"], r["rag"], id(r)) for r in rows})
     mean = lambda xs: round(statistics.mean(xs), 2) if xs else None  # noqa: E731
     by = defaultdict(list)
     for r in ok:
@@ -94,22 +129,46 @@ def main() -> None:
             crit[k].append(v)
     rag_on = [r["criteria"].get("coherence_marque") for r in ok if r["rag"] and "coherence_marque" in r["criteria"]]
     rag_off = [r["criteria"].get("coherence_marque") for r in ok if not r["rag"] and "coherence_marque" in r["criteria"]]
+    # Comparaison appariée : seulement les (plateforme, langue) réussies avec ET sans RAG
+    done = {(r["platform"], r["language"], r["rag"]) for r in ok}
+    paired = {(p, lang) for p, lang, _ in done if (p, lang, True) in done and (p, lang, False) in done}
+    rag_on_p = [r["criteria"]["coherence_marque"] for r in ok
+                if r["rag"] and (r["platform"], r["language"]) in paired and "coherence_marque" in r["criteria"]]
+    rag_off_p = [r["criteria"]["coherence_marque"] for r in ok
+                 if not r["rag"] and (r["platform"], r["language"]) in paired and "coherence_marque" in r["criteria"]]
 
+    failures = Counter(_short_error(r["error"]) for r in rows if not r["ok"])
+    flag_kinds = Counter(f.split(" «")[0].split(" à vérifier")[0] for r in ok for f in r["flags"])
+    flag_examples = [f for r in ok for f in r["flags"]][:8]
     report = [
         "# Rapport — évaluation de la génération", "",
         f"- Fournisseur : **{provider.name}** (`{provider.model}`)",
         f"- Contenus évalués : {len(ok)} (échecs : {len(rows) - len(ok)})",
         f"- Sorties JSON valides du premier coup : **{mean([float(r['first_try']) for r in ok]) * 100 if ok else 0:.0f} %**",
         f"- Score moyen du juge : **{mean([r['score'] for r in ok])} / 10**",
-        f"- Latence moyenne d'une génération (2 variantes) : {mean([r['latency'] for r in ok])} s",
+        f"- Latence d'une génération (2 variantes) : moyenne {mean([r['latency'] for r in ok])} s, "
+        f"médiane {round(statistics.median([r['latency'] for r in ok]), 2) if ok else None} s",
         f"- Contenus signalés par les garde-fous : {mean([float(r['flagged']) for r in ok]) * 100 if ok else 0:.0f} %",
+        "", "## Échecs", "",
+        *([f"- {n} × {msg}" for msg, n in failures.most_common()] or ["- Aucun"]),
+        "", "## Garde-fous : motifs des signalements", "",
+        *([f"- {n} × {kind}" for kind, n in flag_kinds.most_common()] or ["- Aucun"]),
+        "", "Exemples :", "", *[f"- {f}" for f in flag_examples],
         "", "## Effet du RAG sur la cohérence de marque", "",
         "| Configuration | Cohérence de marque (moyenne /10) |", "| --- | --- |",
         f"| Avec extraits de marque | {mean(rag_on)} |", f"| Sans extraits de marque | {mean(rag_off)} |",
+        "", f"Comparaison appariée ({len(paired)} couples plateforme × langue réussis dans les deux configurations) : "
+        f"avec {mean(rag_on_p)} / sans {mean(rag_off_p)}.",
         "", "## Score par critère", "", "| Critère | Moyenne /10 |", "| --- | --- |",
         *[f"| {k} | {mean(v)} |" for k, v in crit.items()],
         "", "## Score par plateforme et par langue", "", "| Groupe | Moyenne /10 |", "| --- | --- |",
         *[f"| {g} : {k} | {mean(v)} |" for (g, k), v in sorted(by.items())],
+        "", "## Limites", "",
+        f"- Le juge utilise le même modèle que le générateur ({provider.model}) : risque d'auto-complaisance, "
+        "les scores absolus sont probablement optimistes. Les comparaisons (RAG, langues, plateformes) restent valables.",
+        "- Les critères hashtags, CTA, accroche et longueur sont vérifiés par des règles : 10/10 signifie "
+        "« format respecté », pas « contenu excellent ».",
+        f"- Échantillon réduit ({len(ok)} contenus) : un écart de moins de 0,5 point n'est pas significatif.",
     ]
     out = Path(__file__).parent / "reports" / "generation_report.md"
     out.parent.mkdir(parents=True, exist_ok=True)

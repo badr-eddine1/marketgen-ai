@@ -9,6 +9,7 @@ Changer de fournisseur = changer LLM_PROVIDER dans le .env, sans toucher au rest
 - anthropic : API Messages
 Les appels utilisent httpx directement : aucune dépendance SDK spécifique.
 """
+import re
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable
@@ -49,9 +50,14 @@ class LLMProvider(ABC):
         return self.settings.llm_temperature if temperature is None else temperature
 
     def _post(self, url: str, headers: dict, payload: dict) -> dict:
-        """POST avec 2 nouvelles tentatives sur erreurs temporaires (429, 5xx, réseau)."""
+        """POST avec nouvelles tentatives sur erreurs temporaires (429, 5xx, réseau).
+
+        Sur un 429 (quota par minute dépassé), on attend le délai indiqué par le fournisseur
+        (en-tête Retry-After ou champ « retryDelay » de Gemini), plafonné à 60 s.
+        """
         last_error = ""
-        for attempt in range(3):
+        for attempt in range(4):
+            wait = 2.0 * (attempt + 1)
             try:
                 resp = httpx.post(url, headers=headers, json=payload, timeout=self.settings.llm_timeout_seconds)
             except httpx.HTTPError as exc:
@@ -62,8 +68,22 @@ class LLMProvider(ABC):
                 last_error = f"{self.name} a répondu {resp.status_code} : {resp.text[:300]}"
                 if resp.status_code not in (429, 500, 502, 503, 504):
                     break
-            time.sleep(1.5 * (attempt + 1))
+                if resp.status_code == 429:
+                    wait = max(wait, _retry_delay(resp))
+                elif resp.status_code == 503:  # modèle surchargé : laisser le pic passer
+                    wait = 8.0 * (attempt + 1)
+            if attempt < 3:
+                time.sleep(min(wait, 60.0))
         raise LLMError(last_error)
+
+
+def _retry_delay(resp: httpx.Response) -> float:
+    """Délai d'attente conseillé par le fournisseur après un 429, sinon 20 s."""
+    header = resp.headers.get("retry-after", "")
+    if header.replace(".", "", 1).isdigit():
+        return float(header)
+    match = re.search(r'"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"', resp.text)
+    return float(match.group(1)) if match else 20.0
 
 
 class OpenAIProvider(LLMProvider):
