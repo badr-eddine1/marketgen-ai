@@ -1,0 +1,36 @@
+# Déploiement Render (Blueprint) : API FastAPI + base PostgreSQL, offre gratuite.
+# Render → New → Blueprint → choisir ce dépôt. Il demande ensuite les valeurs marquées sync: false.
+services:
+  - type: web
+    name: marketgen-api
+    runtime: python
+    plan: free
+    region: frankfurt
+    rootDir: backend
+    buildCommand: pip install -r requirements-prod.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: DATABASE_URL
+        fromDatabase:
+          name: marketgen-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: CORS_ORIGIN_REGEX
+        value: https://marketgen.*\.vercel\.app
+      - key: CORS_ORIGINS
+        value: http://localhost:3000
+
+databases:
+  - name: marketgen-db
+    plan: free
+    region: frankfurt
+    databaseName: marketgen
+    user: marketgen

@@ -215,6 +215,22 @@ docker compose up -d db
 DATABASE_URL=postgresql+psycopg://marketgen:marketgen@localhost:5432/marketgen
 ```
 
+## Mise en ligne gratuite (Render + Vercel)
+
+| Partie | Hébergeur | Offre |
+| --- | --- | --- |
+| API FastAPI + PostgreSQL | Render | Free (veille après 15 min, réveil en ~1 min ; base valable 30 jours) |
+| Interface Next.js | Vercel | Hobby |
+
+1. **Render** → *New* → *Blueprint* → choisir ce dépôt. Le fichier `render.yaml` crée l'API et la base.
+   Saisir la clé Gemini quand `GEMINI_API_KEY` est demandée. Noter l'adresse de l'API (`https://….onrender.com`).
+2. **Vercel** → *Add New* → *Project* → ce dépôt, **Root Directory : `frontend`**, nom du projet commençant par
+   `marketgen`. Variable d'environnement : `NEXT_PUBLIC_API_URL` = l'adresse Render. *Deploy*.
+3. Ouvrir l'adresse Vercel, créer un compte, puis le profil de marque.
+
+Le disque de Render est temporaire : les photos importées et les visuels générés disparaissent à chaque mise en
+veille (les contenus, eux, restent dans PostgreSQL). Créer la base moins de 30 jours avant la soutenance.
+
 ## Mettre à jour le dépôt GitHub
 
 Double-cliquer sur `push-github.bat`, ou lancer `push-github.bat "message du commit"`.

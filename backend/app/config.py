@@ -2,6 +2,9 @@
 from functools import lru_cache
 from pathlib import Path
 
+import os
+
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -20,8 +23,11 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 60 * 24
 
     cors_origins: str = "http://localhost:3000"
-    # URL publique de l'API, utilisée pour construire les liens vers les images générées
-    public_api_url: str = "http://localhost:8000"
+    # Origines supplémentaires acceptées par motif, ex. les adresses Vercel : https://marketgen.*\.vercel\.app
+    cors_origin_regex: str = ""
+    # URL publique de l'API, utilisée pour construire les liens vers les images générées.
+    # Sur Render, l'adresse publique du service (RENDER_EXTERNAL_URL) est reprise automatiquement.
+    public_api_url: str = os.environ.get("RENDER_EXTERNAL_URL", "http://localhost:8000")
     media_dir: str = str(BACKEND_DIR / "media")
 
     # Fournisseur LLM : mock | openai | gemini | anthropic
@@ -46,6 +52,15 @@ class Settings(BaseSettings):
 
     # Garde-fous de coûts
     daily_generation_limit: int = 200
+
+    @field_validator("database_url")
+    @classmethod
+    def _psycopg_driver(cls, v: str) -> str:
+        """Les hébergeurs (Render…) donnent « postgres:// » : SQLAlchemy attend le pilote psycopg 3."""
+        for prefix in ("postgres://", "postgresql://"):
+            if v.startswith(prefix):
+                return "postgresql+psycopg://" + v[len(prefix):]
+        return v
 
     @property
     def cors_origin_list(self) -> list[str]:
