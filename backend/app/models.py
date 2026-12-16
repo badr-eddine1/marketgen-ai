@@ -222,3 +222,23 @@ class GenerationLog(Base):
     kind: Mapped[str] = mapped_column(String(20), default="generation")  # generation|juge|plan|image|embedding
     evaluations: Mapped[list | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class StudySession(Base):
+    """Une passation de l'étude utilisateurs (critères 8.5 : qualité perçue, juge, gain de temps, SUS)."""
+
+    __tablename__ = "study_sessions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    profile_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tester: Mapped[str] = mapped_column(String(80))  # prénom ou pseudonyme
+    tool_first: Mapped[bool] = mapped_column(default=False)  # ordre des tâches (contrebalancement)
+    time_without_s: Mapped[float | None] = mapped_column(Float, nullable=True)
+    time_with_s: Mapped[float | None] = mapped_column(Float, nullable=True)
+    text_without: Mapped[str] = mapped_column(Text, default="")
+    text_with: Mapped[str] = mapped_column(Text, default="")
+    ratings: Mapped[list] = mapped_column(JSON, default=list)  # [{content_id, rating 1-5}]
+    sus: Mapped[list] = mapped_column(JSON, default=list)  # 10 réponses de 1 à 5
+    comment: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

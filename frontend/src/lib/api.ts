@@ -207,6 +207,22 @@ export const api = {
   newVisual: (id: number) => request<Content>(`/contents/${id}/visual`, { method: "POST" }),
   deleteContent: (id: number) => request<void>(`/contents/${id}`, { method: "DELETE" }),
   stats: (profile_id?: number) => request<Stats>(`/contents/stats${qs({ profile_id })}`),
+  // Étude utilisateurs (critères 8.5)
+  studySetup: (profile_id: number) => request<StudySetup>(`/study/setup${qs({ profile_id })}`),
+  studySessions: (profile_id: number) => request<StudySession[]>(`/study/sessions${qs({ profile_id })}`),
+  studySummary: (profile_id: number) => request<StudySummary>(`/study/summary${qs({ profile_id })}`),
+  saveStudySession: (data: StudySessionIn) =>
+    request<StudySession>("/study/sessions", { method: "POST", body: json(data) }),
+  deleteStudySession: (id: number) => request<void>(`/study/sessions/${id}`, { method: "DELETE" }),
+  studyReport: async (profile_id: number) => {
+    const res = await raw(`/study/report.md${qs({ profile_id })}`);
+    const blob = await res.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "etude-utilisateurs.md";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  },
   exportCsv: async (params: { profile_id?: number; campaign_id?: number }) => {
     const res = await raw(`/contents/export.csv${qs(params)}`);
     const blob = await res.blob();
@@ -230,3 +246,27 @@ export const api = {
   applyPlan: (data: PlanRequest & { plan: CampaignPlan; with_visuals: boolean }) =>
     request<{ campaign: Campaign; steps: AgentStep[] }>("/campaigns/agent/apply", { method: "POST", body: json(data) }),
 };
+
+// ---------- Étude utilisateurs ----------
+export interface StudyContent { id: number; platform: Platform; language: Language; type: ContentType; body: ContentBody }
+export interface StudySetup {
+  brief: string; tool_first: boolean; sus_items: string[]; contents: StudyContent[]; min_contents: number;
+}
+export interface StudySessionIn {
+  profile_id: number; tester: string; tool_first: boolean;
+  time_without_s: number | null; time_with_s: number | null; text_without: string; text_with: string;
+  ratings: { content_id: number; rating: number }[]; sus: number[]; comment: string;
+}
+export interface StudySession {
+  id: number; tester: string; tool_first: boolean; time_without_s: number | null; time_with_s: number | null;
+  n_ratings: number; sus_score: number | null; comment: string; created_at: string;
+}
+export interface StudyObjective { target: number; value: number | null; met: boolean | null }
+export interface StudySummary {
+  n_sessions: number;
+  quality: { mean: number | null; n_ratings: number };
+  judge_correlation: { spearman: number | null; pearson: number | null; n_contents: number };
+  time: { median_without_s: number | null; median_with_s: number | null; mean_reduction: number | null; n: number };
+  sus: { mean: number | null; sd: number | null; min: number | null; max: number | null; n: number };
+  objectives: Record<"quality" | "judge_correlation" | "time_reduction" | "sus", StudyObjective>;
+}

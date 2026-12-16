@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { Building2, CalendarDays, ChevronDown, FileText, LayoutDashboard, LogOut, Megaphone, Wand2 } from "lucide-react";
+import { Building2, ClipboardCheck, CalendarDays, ChevronDown, FileText, LayoutDashboard, LogOut, Megaphone, Wand2 } from "lucide-react";
 import { Khatam, ZelligePattern } from "./Khatam";
 import { api, token, type Health, type Profile } from "@/lib/api";
 
@@ -29,6 +29,7 @@ const NAV = [
   { href: "/calendrier", label: "Calendrier", icon: CalendarDays },
   { href: "/campagnes", label: "Campagnes", icon: Megaphone },
   { href: "/profil", label: "Profil & marque", icon: Building2 },
+  { href: "/etude", label: "Étude utilisateurs", icon: ClipboardCheck },
 ];
 
 const CURRENT_KEY = "marketgen_profile";

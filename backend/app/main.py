@@ -15,7 +15,7 @@ from app.ai.llm import get_provider
 from app.config import get_settings
 from app.database import init_db
 from app.ml.engagement import model_info
-from app.routers import auth, brand, campaigns, contents, generation, profiles
+from app.routers import auth, brand, campaigns, contents, generation, profiles, study
 
 settings = get_settings()
 Path(settings.media_dir).mkdir(parents=True, exist_ok=True)
@@ -48,6 +48,7 @@ app.include_router(brand.router)
 app.include_router(contents.router)
 app.include_router(generation.router)
 app.include_router(campaigns.router)
+app.include_router(study.router)
 app.mount("/media", StaticFiles(directory=settings.media_dir), name="media")
 
 
