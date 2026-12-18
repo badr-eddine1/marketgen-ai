@@ -7,7 +7,7 @@ Produit les indicateurs du cahier des charges (§8.5) :
 - effet du RAG : cohérence de marque avec / sans extraits de marque
 - part des contenus signalés par les garde-fous
 
-Usage : python ml/evaluate_generation.py [--n 2] [--pause 4] [--retries 2] [--retry-wait 60]
+Usage : python ml/evaluate_generation.py [--n 2] [--pause 4] [--retries 2] [--retry-wait 60] [--refine | --no-refine]
   n = répétitions par combinaison, pause = secondes entre deux appels (quota gratuit Gemini)
   retries = nouveaux passages sur les combinaisons en échec (503 surcharge), après retry-wait secondes
 Résultat : ml/reports/generation_report.md
@@ -30,11 +30,13 @@ os.environ.setdefault("DATABASE_URL", f"sqlite:///{tempfile.mkdtemp()}/eval.db")
 
 from app.ai.generator import generate  # noqa: E402
 from app.ai.judge import evaluate  # noqa: E402
-from app.ai.llm import LLMError, get_provider  # noqa: E402
+from app.ai.llm import LLMError, describe, get_judge_providers, get_provider  # noqa: E402
 from app.ai.platforms import MarketingContent  # noqa: E402
 from app.ai.prompts import GenerationContext  # noqa: E402
 from app.ai.rag import chunk_text  # noqa: E402
 from app.ai.safety import check_content  # noqa: E402
+from app.config import get_settings  # noqa: E402
+from app.services import _refine_weak_variants  # noqa: E402
 
 BRAND = dict(brand_name="Baoui Store", sector="Décoration artisanale",
              description="Boutique en ligne de tapis berbères et d'objets de décoration faits main au Maroc.",
@@ -70,9 +72,15 @@ def main() -> None:
     parser.add_argument("--pause", type=float, default=4.0, help="secondes de pause entre deux combinaisons")
     parser.add_argument("--retries", type=int, default=2, help="nouveaux passages sur les combinaisons en échec")
     parser.add_argument("--retry-wait", type=float, default=60.0, help="secondes d'attente avant chaque nouveau passage")
+    parser.add_argument("--refine", action="store_true", help="force l'autocorrection (mode qualité)")
+    parser.add_argument("--no-refine", action="store_true", help="désactive l'autocorrection (comparaison avant/après)")
     args = parser.parse_args()
     provider = get_provider()
-    print(f"Fournisseur : {provider.name} ({provider.model})")
+    judges = get_judge_providers()
+    refine_on = (args.refine or get_settings().refine_enabled) and not args.no_refine
+    judge_names = ", ".join(describe(j) for j in judges)
+    print(f"Fournisseur : {provider.name} ({provider.model}) · juge(s) : {judge_names} · "
+          f"autocorrection : {'oui' if refine_on else 'non'}")
     rows = []
 
     def run_combo(platform: str, language: str, use_rag: bool) -> bool:
@@ -83,9 +91,11 @@ def main() -> None:
         t0 = time.perf_counter()
         try:
             res = generate(provider, ctx)
-            latency = time.perf_counter() - t0
             contents = [v.content for v in res.variants]
-            evals, _ = evaluate(provider, ctx, contents)
+            evals, _ = evaluate(judges, ctx, contents)
+            if refine_on:
+                _refine_weak_variants(provider, judges, ctx, contents, [v.warnings for v in res.variants], evals)
+            latency = time.perf_counter() - t0
         except LLMError as exc:
             print(f"  {platform:9s} {language:7s} rag={use_rag!s:5s} → ÉCHEC : {str(exc)[:120]}")
             failed.append({"platform": platform, "language": language, "rag": use_rag, "error": str(exc)})
@@ -97,6 +107,7 @@ def main() -> None:
                 "first_try": res.attempts == 1, "latency": latency, "score": ev["total"],
                 "criteria": {k: v["score"] for k, v in ev["criteria"].items()},
                 "flagged": bool(flags), "flags": flags,
+                "refined": ev.get("refined"), "spread": ev.get("judge_spread"),
             })
         print(f"  {platform:9s} {language:7s} rag={use_rag!s:5s} → {[e['total'] for e in evals]}")
         return True
@@ -137,12 +148,20 @@ def main() -> None:
     rag_off_p = [r["criteria"]["coherence_marque"] for r in ok
                  if not r["rag"] and (r["platform"], r["language"]) in paired and "coherence_marque" in r["criteria"]]
 
+    refined = [r["refined"] for r in ok if r.get("refined")]
+    gains = [x["after"] - x["before"] for x in refined]
+    spreads = [r["spread"] for r in ok if r.get("spread") is not None]
     failures = Counter(_short_error(r["error"]) for r in rows if not r["ok"])
     flag_kinds = Counter(f.split(" «")[0].split(" à vérifier")[0] for r in ok for f in r["flags"])
     flag_examples = [f for r in ok for f in r["flags"]][:8]
     report = [
         "# Rapport — évaluation de la génération", "",
         f"- Fournisseur : **{provider.name}** (`{provider.model}`)",
+        f"- Juge(s) : {judge_names}" + (" — **indépendant(s) du générateur**"
+                                         if all(describe(j) != describe(provider) for j in judges) else ""),
+        f"- Autocorrection guidée par le juge : {'activée' if refine_on else 'désactivée'}"
+        + (f" — {len(refined)} variante(s) réécrite(s), gain moyen +{mean(gains)} point(s)" if refined else ""),
+        *([f"- Écart moyen entre juges : {mean(spreads)} point(s)"] if spreads else []),
         f"- Contenus évalués : {len(ok)} (échecs : {len(rows) - len(ok)})",
         f"- Sorties JSON valides du premier coup : **{mean([float(r['first_try']) for r in ok]) * 100 if ok else 0:.0f} %**",
         f"- Score moyen du juge : **{mean([r['score'] for r in ok])} / 10**",
@@ -164,8 +183,11 @@ def main() -> None:
         "", "## Score par plateforme et par langue", "", "| Groupe | Moyenne /10 |", "| --- | --- |",
         *[f"| {g} : {k} | {mean(v)} |" for (g, k), v in sorted(by.items())],
         "", "## Limites", "",
-        f"- Le juge utilise le même modèle que le générateur ({provider.model}) : risque d'auto-complaisance, "
-        "les scores absolus sont probablement optimistes. Les comparaisons (RAG, langues, plateformes) restent valables.",
+        (f"- Le juge utilise le même modèle que le générateur ({provider.model}) : risque d'auto-complaisance, "
+         "les scores absolus sont probablement optimistes. Les comparaisons (RAG, langues, plateformes) restent valables."
+         if any(describe(j) == describe(provider) for j in judges) else
+         f"- Juge(s) différent(s) du générateur ({judge_names}) : l'auto-complaisance est limitée, mais un LLM "
+         "reste un juge imparfait ; la corrélation avec les notes humaines (étude utilisateurs) le vérifie."),
         "- Les critères hashtags, CTA, accroche et longueur sont vérifiés par des règles : 10/10 signifie "
         "« format respecté », pas « contenu excellent ».",
         f"- Échantillon réduit ({len(ok)} contenus) : un écart de moins de 0,5 point n'est pas significatif.",

@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.ai.judge import evaluate
-from app.ai.llm import get_provider
+from app.ai.llm import get_judge_providers, get_provider
 from app.ai.platforms import MarketingContent
 from app.config import get_settings
 from app.database import get_db
@@ -237,7 +237,7 @@ def evaluate_content(content_id: int, user: User = Depends(get_current_user), db
                            platform=content.platform, objective=content.objective,
                            language=content.language, product_id=content.product_id, use_rag=False)
     settings = get_settings()
-    results, _ = evaluate(get_provider() if settings.judge_enabled else None, bundle.ctx,
+    results, _ = evaluate(get_judge_providers() if settings.judge_enabled else None, bundle.ctx,
                           [MarketingContent.model_validate(content.body)])
     content.score_details = results[0]
     content.quality_score = results[0]["total"]

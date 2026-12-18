@@ -1,0 +1,118 @@
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Arial","fontSize":"14px","primaryColor":"#eeedfc","primaryBorderColor":"#4a3fd0","primaryTextColor":"#1b1846","lineColor":"#575873"}}}%%
+classDiagram
+    direction LR
+    class User {
+        +int id
+        +str email
+        +str full_name
+        +str password_hash
+        +str role
+        +datetime created_at
+    }
+    class BusinessProfile {
+        +int id
+        +str name
+        +str sector
+        +str description
+        +str values
+        +str location
+        +str tone
+        +list languages
+        +list colors
+        +str logo_url
+    }
+    class Product {
+        +int id
+        +str name
+        +str description
+        +float price
+        +str currency
+        +list features
+    }
+    class Audience {
+        +int id
+        +str name
+        +str age_range
+        +list interests
+        +str region
+        +str language
+    }
+    class BrandDocument {
+        +int id
+        +str source_type
+        +str title
+        +str source_url
+        +str raw_text
+    }
+    class BrandChunk {
+        +int id
+        +int position
+        +str text
+        +list embedding
+        +str embedding_model
+    }
+    class Campaign {
+        +int id
+        +str name
+        +str objective
+        +datetime start_date
+        +datetime end_date
+        +str status
+        +dict plan
+    }
+    class Content {
+        +int id
+        +str type
+        +str platform
+        +str language
+        +str objective
+        +dict body
+        +str status
+        +datetime scheduled_at
+        +str image_url
+        +float quality_score
+        +str engagement_pred
+        +bool is_favorite
+    }
+    class ContentVersion {
+        +int id
+        +dict body
+        +str source
+        +datetime created_at
+    }
+    class GenerationLog {
+        +int id
+        +str provider
+        +str model
+        +str kind
+        +dict request
+        +str prompt
+        +str response
+        +int latency_ms
+        +bool success
+        +int selected_variant
+        +list evaluations
+    }
+    class StudySession {
+        +int id
+        +str tester
+        +bool tool_first
+        +float time_without_s
+        +float time_with_s
+        +list ratings
+        +list sus
+        +str comment
+    }
+
+    User "1" --> "0..*" BusinessProfile : possède
+    User "1" --> "0..*" GenerationLog : déclenche
+    User "1" --> "0..*" StudySession : anime
+    BusinessProfile "1" *-- "0..*" Product
+    BusinessProfile "1" *-- "0..*" Audience
+    BusinessProfile "1" *-- "0..*" BrandDocument
+    BusinessProfile "1" *-- "0..*" Campaign
+    BusinessProfile "1" *-- "0..*" Content
+    BrandDocument "1" *-- "1..*" BrandChunk : découpé en
+    Campaign "0..1" o-- "0..*" Content : regroupe
+    Product "0..1" <-- "0..*" Content : met en avant
+    Content "1" *-- "1..*" ContentVersion : historique

@@ -49,6 +49,16 @@ class Settings(BaseSettings):
 
     # Évaluation automatique par un LLM juge (désactivable pour économiser des appels)
     judge_enabled: bool = True
+    # Juge(s) indépendant(s) du générateur, pour limiter l'auto-complaisance. Liste séparée par des
+    # virgules, « modèle » ou « fournisseur:modèle » (ex. « gemini-3.5-flash » ou
+    # « gemini:gemini-3.5-flash,openai:gpt-4o-mini »). Vide : même modèle que la génération.
+    judge_models: str = ""
+
+    # Autocorrection : une variante dont le ton ou le score global est sous le seuil est réécrite une
+    # fois à partir de la critique du juge, puis gardée seulement si elle obtient un meilleur score.
+    refine_enabled: bool = False  # mode « qualité » : +0,6 point sur les variantes réécrites, ~3x plus lent
+    refine_threshold: float = 7.0
+    refine_max_variants: int = 2
 
     # Garde-fous de coûts
     daily_generation_limit: int = 200

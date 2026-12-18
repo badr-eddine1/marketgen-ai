@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Plus, Trash2, Upload } from "lucide-react";
 import BrandSection from "@/components/BrandSection";
 import { useProfiles } from "@/components/AppShell";
-import { api, mediaUrl, type Language, type Profile, type Tone } from "@/lib/api";
+import { api, mediaUrl, type Language, type LearnedPreferences, type Profile, type Tone } from "@/lib/api";
 import { LANGUAGES, TONES } from "@/lib/labels";
 
 const EMPTY = {
@@ -130,6 +130,7 @@ export default function ProfilPage() {
       {editing && <Products profile={editing} onChange={reload} />}
       {editing && <Audiences profile={editing} onChange={reload} />}
       {editing && <BrandSection profile={editing} />}
+      {editing && <LearnedSection profile={editing} />}
     </div>
   );
 }
@@ -248,6 +249,37 @@ function Audiences({ profile, onChange }: { profile: Profile; onChange: () => Pr
         <input className="input" placeholder="Centres d'intérêt (virgules)" value={interests} onChange={(e) => setInterests(e.target.value)} />
         <button className="btn-ghost"><Plus className="h-4 w-4" /> Ajouter la cible</button>
       </form>
+    </section>
+  );
+}
+
+/** Préférences apprises des retouches et des choix de l'utilisateur (IA-6). */
+function LearnedSection({ profile }: { profile: Profile }) {
+  const [prefs, setPrefs] = useState<LearnedPreferences | null>(null);
+  useEffect(() => { api.preferences(profile.id).then(setPrefs).catch(() => setPrefs(null)); }, [profile.id]);
+  if (!prefs) return null;
+  const signals = prefs.n_edits + prefs.n_choices;
+  return (
+    <section className="card space-y-3">
+      <div>
+        <h2 className="text-lg font-semibold">Ce que l&apos;IA a appris de vous</h2>
+        <p className="text-sm text-sand-600">
+          D&apos;après vos retouches ({prefs.n_edits}) et les variantes que vous choisissez ({prefs.n_choices}).
+          Ces règles sont ajoutées automatiquement à chaque nouvelle génération.
+        </p>
+      </div>
+      {signals < prefs.min_signals ? (
+        <p className="text-sm text-sand-500">
+          Encore {prefs.min_signals - signals} enregistrement{prefs.min_signals - signals > 1 ? "s" : ""} ou
+          retouche{prefs.min_signals - signals > 1 ? "s" : ""} avant les premières déductions.
+        </p>
+      ) : prefs.rules.length ? (
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          {prefs.rules.map((r) => <li key={r}>{r}</li>)}
+        </ul>
+      ) : (
+        <p className="text-sm text-sand-500">Aucune préférence marquée pour l&apos;instant : vos retouches restent proches des propositions.</p>
+      )}
     </section>
   );
 }

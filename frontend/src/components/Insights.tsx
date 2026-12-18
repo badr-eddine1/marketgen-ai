@@ -45,7 +45,14 @@ export function ScorePanel({ score }: { score: Score | null; compact?: boolean }
       <summary className="flex cursor-pointer list-none items-center gap-3 px-3 py-2.5">
         <ScoreRing score={score.total} size={38} />
         <span className="min-w-0 flex-1">
-          <span className="block font-medium">Qualité évaluée par l&apos;IA</span>
+          <span className="block font-medium">
+            Qualité évaluée par l&apos;IA
+            {score.refined && (
+              <span className="chip ml-2 bg-mint/15 text-mint" title={`Score avant autocorrection : ${score.refined.before.toFixed(1)}`}>
+                améliorée {score.refined.before.toFixed(1)} → {score.refined.after.toFixed(1)}
+              </span>
+            )}
+          </span>
           {score.suggestion && <span className="block truncate text-xs text-sand-500">{score.suggestion}</span>}
         </span>
         <span className="text-xs text-maj-500 group-open:hidden">Détail</span>
@@ -71,6 +78,11 @@ export function ScorePanel({ score }: { score: Score | null; compact?: boolean }
         <p className="text-[11px] text-sand-500">
           <Sparkles className="inline h-3 w-3 text-maj-500" /> jugé par le modèle de langage ; les autres critères sont mesurés.
           {!score.judge && " Le juge IA n'a pas répondu : score calculé sur les critères mesurés seulement."}
+          {score.judges && score.judges.length > 0 && (
+            <> Juge{score.judges.length > 1 ? "s" : ""} : {score.judges.map((j) => j.split(":").pop()).join(", ")}
+              {score.judge_spread != null && ` (écart entre juges : ${score.judge_spread.toFixed(1)})`}.</>
+          )}
+          {score.refined && " Cette variante a été réécrite automatiquement à partir de la critique du juge."}
         </p>
       </div>
     </details>

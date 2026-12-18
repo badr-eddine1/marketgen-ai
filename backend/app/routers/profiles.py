@@ -7,6 +7,7 @@ from PIL import Image, UnidentifiedImageError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.ai.preferences import MIN_SIGNALS, learn as learn_preferences
 from app.config import get_settings
 from app.database import get_db
 from app.deps import get_current_user, get_owned_profile
@@ -154,3 +155,11 @@ def delete_audience(
     db.delete(audience)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/{profile_id}/preferences")
+def learned_preferences(profile: BusinessProfile = Depends(get_owned_profile), db: Session = Depends(get_db)):
+    """Ce que l'IA a appris des retouches et des choix de l'utilisateur pour ce profil (IA-6)."""
+    prefs = learn_preferences(db, profile.id)
+    return {"n_edits": prefs.n_edits, "n_choices": prefs.n_choices, "min_signals": MIN_SIGNALS,
+            "rules": prefs.rules}

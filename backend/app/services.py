@@ -16,10 +16,12 @@ from app.ai import agent as agent_mod
 from app.ai.generator import generate
 from app.ai.images import create_visual
 from app.ai.judge import evaluate
-from app.ai.llm import LLMError, LLMProvider, get_provider
-from app.ai.platforms import PLATFORMS, MarketingContent
+from app.ai.llm import LLMError, LLMProvider, get_judge_providers, get_provider
+from app.ai.platforms import PLATFORMS, MarketingContent, check_constraints
+from app.ai.preferences import learn as learn_preferences
 from app.ai.prompts import GenerationContext
 from app.ai.rag import retrieve
+from app.ai.refine import needs_refine, refine
 from app.ai.safety import check_content
 from app.ai.vision import PhotoError, resolve_photo
 from app.config import get_settings
@@ -116,6 +118,7 @@ def build_context(db: Session, user: User, *, profile_id: int, content_type: str
         product=product_dict, audience=audience, instructions=instructions,
         brand_examples=brand_examples,
         preferred_examples=preferred_examples(db, profile.id, platform),
+        learned_preferences=learn_preferences(db, profile.id).rules,
         photo=photo,
     )
     return ContextBundle(ctx, profile, product, rag_sources)
@@ -173,19 +176,23 @@ def run_generation(db: Session, user: User, bundle: ContextBundle, request: dict
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     contents = [v.content for v in result.variants]
-    evaluations, _ = evaluate(provider if settings.judge_enabled else None, ctx, contents)
+    warnings = [v.warnings for v in result.variants]
+    judges = get_judge_providers() if settings.judge_enabled else None
+    evaluations, _ = evaluate(judges, ctx, contents)
+    if judges and settings.refine_enabled:
+        _refine_weak_variants(provider, judges, ctx, contents, warnings, evaluations)
     price = bundle.product.price if bundle.product else None
     context_text = _context_text(bundle)
 
     variants = []
-    for i, (v, ev) in enumerate(zip(result.variants, evaluations)):
-        body = v.content.model_dump()
-        safety = check_content(v.content.full_text(), product_price=price, context_text=context_text)
+    for i, (content, ev) in enumerate(zip(contents, evaluations)):
+        body = content.model_dump()
+        safety = check_content(content.full_text(), product_price=price, context_text=context_text)
         variants.append({
             "index": i,
             "body": body,
-            "char_count": len(v.content.full_text()),
-            "warnings": v.warnings,
+            "char_count": len(content.full_text()),
+            "warnings": warnings[i],
             "safety": safety,
             "score": ev,
             "engagement": predict_engagement(body, ctx.platform, content_type=ctx.content_type),
@@ -198,6 +205,24 @@ def run_generation(db: Session, user: User, bundle: ContextBundle, request: dict
     db.add(log)
     db.commit()
     return provider, log, variants
+
+
+def _refine_weak_variants(provider: LLMProvider, judges: list[LLMProvider], ctx, contents: list,
+                          warnings: list, evaluations: list[dict]) -> None:
+    """Autocorrection : réécrit les variantes les plus faibles, garde la version si elle progresse."""
+    settings = get_settings()
+    weak = sorted((i for i, ev in enumerate(evaluations) if needs_refine(ev, settings.refine_threshold)),
+                  key=lambda i: evaluations[i]["total"])[: settings.refine_max_variants]
+    for i in weak:
+        before = evaluations[i]
+        new = refine(provider, ctx, contents[i], before, settings.refine_threshold)
+        if new is None:
+            continue
+        (after,), _ = evaluate(judges, ctx, [new])
+        if after["total"] > before["total"]:
+            _, new_warnings = check_constraints(new, ctx.platform, ctx.content_type)
+            contents[i], warnings[i] = new, new_warnings
+            evaluations[i] = {**after, "refined": {"before": before["total"], "after": after["total"]}}
 
 
 # ---------- Visuels ----------

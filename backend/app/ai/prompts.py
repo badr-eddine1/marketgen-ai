@@ -30,6 +30,7 @@ class GenerationContext:
     previous: dict | None = None
     brand_examples: list[str] = field(default_factory=list)  # extraits retrouvés par le RAG (IA-3)
     preferred_examples: list[str] = field(default_factory=list)  # contenus validés/édités (IA-6)
+    learned_preferences: list[str] = field(default_factory=list)  # règles apprises des retouches (IA-6)
     photo: dict | None = None  # analyse d'une photo produit fournie par l'utilisateur
 
 
@@ -45,6 +46,37 @@ LANGUAGE_EXAMPLES: dict[str, list[str]] = {
         "Jerbou jdid dyalna w goulou lina ra2ykom f commentaire 👇",
         "Livraison fabor l ga3 lmodon dyal lMaghrib 🇲🇦",
     ],
+}
+
+# Ce que chaque ton implique concrètement (le critère « ton » était le plus faible de l'évaluation).
+TONE_GUIDES: dict[str, tuple[str, str]] = {
+    "professionnel": ("vouvoiement, phrases complètes, faits et bénéfices concrets, vocabulaire précis",
+                      "argot, points d'exclamation en série, promesses vagues"),
+    "amical": ("tutoiement ou vouvoiement chaleureux selon la langue, « nous » de la marque, "
+               "questions à la communauté, mots simples et proches",
+               "jargon, ton commercial agressif, formules froides ou administratives"),
+    "humoristique": ("une vraie chute ou un jeu de mots lié au produit, situations du quotidien marocain",
+                     "humour qui moque le client, blagues sans rapport avec le produit"),
+    "luxe": ("phrases courtes et posées, vocabulaire sensoriel (matière, savoir-faire), rareté",
+             "« promo », « pas cher », plus d'un emoji, majuscules et points d'exclamation"),
+    "jeune": ("phrases très courtes, rythme, références réseaux sociaux, emojis expressifs",
+              "paragraphes longs, ton institutionnel, expressions datées"),
+    "inspirant": ("une histoire ou une valeur, verbes d'action, projection positive du client",
+                  "superlatifs creux, injonctions culpabilisantes"),
+}
+
+# Structures qui fonctionnent par plateforme (guident la forme sans être recopiées).
+PLATFORM_PATTERNS: dict[str, str] = {
+    "instagram": "Accroche (une ligne, avec émotion ou question) → 2 à 4 lignes courtes aérées sur le "
+                 "bénéfice → détail concret (matière, prix, livraison) → appel à l'action → hashtags.",
+    "facebook": "Question ou situation du quotidien → réponse apportée par le produit → informations "
+                "pratiques (prix, livraison, adresse) → invitation à commenter ou à écrire en message.",
+    "linkedin": "Constat ou chiffre → histoire ou coulisses de l'entreprise → valeur apportée "
+                "(2 à 3 paragraphes courts) → question ouverte au réseau → 3 à 5 hashtags.",
+    "tiktok": "Accroche de 8 mots maximum qui crée la curiosité (« POV : », « 3 raisons de… », "
+              "« Personne ne parle de… ») → 2 ou 3 lignes très courtes au style oral → appel à l'action "
+              "de 5 mots maximum. Une seule idée par vidéo. Pour un script : 3 à 5 scènes, la première "
+              "de 2 à 3 secondes avec l'accroche à l'écran, durée totale 15 à 30 secondes.",
 }
 
 OUTPUT_SCHEMA = {
@@ -88,6 +120,9 @@ def build_user_prompt(ctx: GenerationContext) -> str:
         f"Localisation : {ctx.location}",
         f"Ton de communication : {TONES.get(ctx.tone, ctx.tone)}",
     ]))
+    if ctx.tone in TONE_GUIDES:
+        do, dont = TONE_GUIDES[ctx.tone]
+        blocks.append(_block("Respect du ton (critère évalué)", [f"À faire : {do}", f"À éviter : {dont}"]))
 
     if ctx.product:
         p = ctx.product
@@ -135,6 +170,11 @@ def build_user_prompt(ctx: GenerationContext) -> str:
             "préfère.\n" + examples
         )
 
+    if ctx.learned_preferences:
+        blocks.append(_block(
+            "Préférences apprises de cet utilisateur (d'après ses retouches et ses choix) — à respecter",
+            ctx.learned_preferences))
+
     blocks.append(_block(f"Plateforme : {rules.label}", [
         f"Style attendu : {rules.style}",
         f"Longueur idéale : {rules.ideal_chars[0]} à {rules.ideal_chars[1]} caractères "
@@ -143,6 +183,7 @@ def build_user_prompt(ctx: GenerationContext) -> str:
         "de hashtags génériques, de niche et locaux",
         f"Emojis : {rules.emojis}",
         f"Format du visuel : {rules.image_ratio}",
+        f"Structure qui fonctionne : {PLATFORM_PATTERNS.get(ctx.platform, '')}",
     ]))
 
     task = [

@@ -1,0 +1,34 @@
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Arial","fontSize":"14px","primaryColor":"#eeedfc","primaryBorderColor":"#4a3fd0","primaryTextColor":"#1b1846","lineColor":"#575873","clusterBkg":"#f8f8fc","clusterBorder":"#c9cadc"}}}%%
+flowchart LR
+    subgraph C["Présentation — Next.js 16 · React 19 · Tailwind"]
+        P1[Générer] --- P2[Mes contenus] --- P3[Calendrier] --- P4[Campagnes] --- P5[Profil & marque] --- P6[Tableau de bord] --- P7[Étude utilisateurs]
+    end
+    subgraph B["API — FastAPI"]
+        R[Routeurs REST<br/>auth · profils · marque · génération<br/>contenus · campagnes · étude]
+        S[Services<br/>contexte, quotas, visuels]
+        R --> S
+    end
+    subgraph I["Couche IA"]
+        L[Abstraction LLM<br/>Gemini · OpenAI · Claude · démo]
+        RG[RAG<br/>découpage + embeddings]
+        GE[Générateur<br/>JSON structuré + réessai]
+        JU[Juge IA<br/>LLM + règles]
+        SA[Garde-fous]
+        AG[Agent de campagne]
+        VI[Vision<br/>photo produit]
+        IM[Visuels<br/>Pillow, arabe]
+        EN[Modèle d'engagement<br/>régression logistique + XGBoost]
+    end
+    subgraph D["Données"]
+        DB[(SQLite / PostgreSQL<br/>SQLAlchemy 2)]
+        M[(Médias<br/>visuels, photos)]
+    end
+    X[[API Gemini]]
+
+    C -- "HTTPS · JSON · JWT" --> R
+    S --> GE & JU & SA & AG & VI & IM & EN & RG
+    GE & JU & AG & VI --> L
+    L --> X
+    RG --> DB
+    S --> DB
+    IM --> M

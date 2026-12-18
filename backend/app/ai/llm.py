@@ -245,9 +245,33 @@ PROVIDERS: dict[str, type[LLMProvider]] = {
 }
 
 
-def get_provider(settings: Settings | None = None) -> LLMProvider:
+def get_provider(settings: Settings | None = None, *, name: str | None = None,
+                 model: str | None = None) -> LLMProvider:
+    """Fournisseur configuré, ou un autre fournisseur / modèle (juges indépendants)."""
     settings = settings or get_settings()
-    cls = PROVIDERS.get(settings.llm_provider.lower())
+    key = (name or settings.llm_provider).lower()
+    cls = PROVIDERS.get(key)
     if cls is None:
-        raise LLMError(f"Fournisseur LLM inconnu : {settings.llm_provider} ({', '.join(PROVIDERS)})")
-    return cls(settings)
+        raise LLMError(f"Fournisseur LLM inconnu : {key} ({', '.join(PROVIDERS)})")
+    provider = cls(settings)
+    if name and key != settings.llm_provider.lower():
+        provider.model = cls.default_model  # LLM_MODEL concerne le fournisseur principal
+    if model:
+        provider.model = model
+    return provider
+
+
+def get_judge_providers(settings: Settings | None = None) -> list[LLMProvider]:
+    """Juges configurés par JUDGE_MODELS ; à défaut, le modèle de génération lui-même."""
+    settings = settings or get_settings()
+    providers = []
+    for entry in (e.strip() for e in settings.judge_models.split(",")):
+        if not entry:
+            continue
+        name, _, model = entry.rpartition(":") if ":" in entry else ("", "", entry)
+        providers.append(get_provider(settings, name=name or None, model=model))
+    return providers or [get_provider(settings)]
+
+
+def describe(provider: LLMProvider) -> str:
+    return f"{provider.name}:{provider.model}"

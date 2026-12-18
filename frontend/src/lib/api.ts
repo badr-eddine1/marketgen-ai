@@ -28,7 +28,11 @@ export interface ContentBody {
   hook: string; text: string; cta: string; hashtags: string[]; image_prompt: string; scenes: Scene[];
 }
 export interface Criterion { label: string; score: number; source: "llm" | "regle" }
-export interface Score { total: number; criteria: Record<string, Criterion>; suggestion: string; judge: boolean }
+export interface Score {
+  total: number; criteria: Record<string, Criterion>; suggestion: string; judge: boolean;
+  judges?: string[]; judge_spread?: number | null; refined?: { before: number; after: number };
+}
+export interface LearnedPreferences { n_edits: number; n_choices: number; min_signals: number; rules: string[] }
 export interface Factor { feature: string; description: string; impact: number; effect: "positif" | "négatif" }
 export interface Engagement {
   label: EngagementLabel; label_fr: string; probabilities: Record<EngagementLabel, number>;
@@ -207,6 +211,7 @@ export const api = {
   newVisual: (id: number) => request<Content>(`/contents/${id}/visual`, { method: "POST" }),
   deleteContent: (id: number) => request<void>(`/contents/${id}`, { method: "DELETE" }),
   stats: (profile_id?: number) => request<Stats>(`/contents/stats${qs({ profile_id })}`),
+  preferences: (profile_id: number) => request<LearnedPreferences>(`/profiles/${profile_id}/preferences`),
   // Étude utilisateurs (critères 8.5)
   studySetup: (profile_id: number) => request<StudySetup>(`/study/setup${qs({ profile_id })}`),
   studySessions: (profile_id: number) => request<StudySession[]>(`/study/sessions${qs({ profile_id })}`),

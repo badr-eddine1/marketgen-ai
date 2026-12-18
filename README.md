@@ -31,8 +31,8 @@ campagne complète à partir d'un simple objectif.
 | IA-2 | Sorties structurées | Schéma JSON validé par Pydantic, contraintes par plateforme, régénération automatique avec retour d'erreur |
 | IA-3 | RAG d'identité de marque | Import texte / site web / PDF → découpage → embeddings → recherche cosinus → injection dans le prompt |
 | IA-4 | Multilingue et darija | Darija en écriture arabe et latine (arabizi), exemples few-shot, affichage RTL, visuels arabes |
-| IA-5 | Juge IA (LLM-as-a-judge) | Note /10 : 60 % jugement LLM (ton, clarté, cible, cohérence) + 40 % règles objectives |
-| IA-6 | Apprentissage des préférences | Variantes choisies, contenus corrigés et favoris réinjectés comme exemples |
+| IA-5 | Juge IA (LLM-as-a-judge) | Note /10 : 60 % jugement LLM (ton, clarté, cible, cohérence) + 40 % règles objectives. Juges indépendants du générateur possibles (`JUDGE_MODELS`, notes moyennées, écart entre juges mesuré). Autocorrection : une variante faible est réécrite à partir de la critique du juge et gardée seulement si son score progresse |
+| IA-6 | Apprentissage des préférences | Variantes choisies, contenus corrigés et favoris réinjectés comme exemples, et règles apprises des retouches (longueur, emojis, hashtags, questions, mots supprimés), visibles dans Profil et ajoutées au prompt |
 | IA-7 | Prédiction d'engagement | XGBoost comparé à la régression logistique et au Random Forest, explications SHAP, meilleur créneau |
 | IA-8 | Agent de campagne | Plan JSON validé → relecture humaine → exécution par outils (RAG, génération, juge, visuel, planification) |
 | — | Vision (photo produit) | Gemini, OpenAI ou Claude décrivent la photo (produit, matières, couleurs, style, usages) ; la description alimente le prompt |
@@ -201,7 +201,7 @@ marque et part des contenus signalés.
 
 ```bash
 cd backend
-pytest -q        # 36 tests : API, sécurité, isolation, RAG, juge, garde-fous, visuels, agent, migration
+pytest -q        # 50 tests : API, sécurité, isolation, RAG, juge, garde-fous, visuels, agent, migration
 ```
 
 ## Base de données

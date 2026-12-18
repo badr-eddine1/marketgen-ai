@@ -1,0 +1,28 @@
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Arial","fontSize":"14px","actorBkg":"#eeedfc","actorBorder":"#4a3fd0","actorTextColor":"#1b1846","noteBkgColor":"#fdf3dd","noteBorderColor":"#f0ae2e","signalColor":"#1b1846","signalTextColor":"#1b1846"}}}%%
+sequenceDiagram
+    autonumber
+    actor U as Utilisateur
+    participant F as Frontend
+    participant API as API FastAPI
+    participant A as Agent de campagne
+    participant LLM as LLM (Gemini)
+    participant DB as Base de données
+
+    U->>F: Objectif, dates, plateformes
+    F->>API: POST /campaigns/agent/plan
+    API->>A: Construit le prompt de planification
+    A->>LLM: Demande un plan structuré (JSON)
+    LLM-->>A: Liste de publications (jour, plateforme, type, angle)
+    A-->>API: Plan validé
+    API-->>F: Plan proposé
+    Note over U,F: Validation humaine : l'utilisateur modifie,<br/>supprime ou ajoute des publications
+    U->>F: Valide le plan
+    F->>API: POST /campaigns/agent/apply
+    API->>DB: Crée la campagne
+    loop Pour chaque publication du plan
+        API->>LLM: Génère le contenu (même pipeline que la génération)
+        LLM-->>API: Contenu JSON
+        API->>DB: Contenu planifié à sa date
+    end
+    API-->>F: Campagne et contenus créés
+    F-->>U: Calendrier rempli

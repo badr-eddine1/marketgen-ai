@@ -1,0 +1,40 @@
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Arial","fontSize":"14px","actorBkg":"#eeedfc","actorBorder":"#4a3fd0","actorTextColor":"#1b1846","noteBkgColor":"#fdf3dd","noteBorderColor":"#f0ae2e","signalColor":"#1b1846","signalTextColor":"#1b1846"}}}%%
+sequenceDiagram
+    autonumber
+    actor U as Utilisateur
+    participant F as Frontend Next.js
+    participant API as API FastAPI
+    participant DB as Base de données
+    participant RAG as Module RAG
+    participant G as Générateur
+    participant LLM as LLM (Gemini)
+    participant J as Juge IA
+    participant ML as Modèle d'engagement
+
+    U->>F: Choisit plateforme, langue, objectif, produit
+    F->>API: POST /generate (JWT)
+    API->>DB: Vérifie le profil et le quota journalier
+    API->>RAG: Recherche les extraits de marque pertinents
+    RAG->>DB: Similarité cosinus sur les embeddings
+    RAG-->>API: Top-k extraits
+    API->>G: Contexte (marque, produit, cible, extraits, exemples préférés)
+    G->>LLM: Prompt système + consignes plateforme (sortie JSON)
+    LLM-->>G: 3 variantes en JSON
+    alt JSON invalide ou contraintes non respectées
+        G->>LLM: Nouvelle tentative avec les erreurs détectées
+        LLM-->>G: Variantes corrigées
+    end
+    G-->>API: Variantes validées
+    API->>J: Évaluation (60 % critères LLM, 40 % règles)
+    J->>LLM: Notation ton, clarté, cible, marque
+    J-->>API: Score /10 par variante
+    loop Pour chaque variante
+        API->>API: Garde-fous (santé, prix, remises inventés)
+        API->>ML: Prédiction d'engagement + facteurs
+    end
+    API->>DB: Journal de génération (prompt, réponse, scores, latence)
+    API-->>F: Variantes triées par score
+    F-->>U: Aperçus, scores, alertes
+    U->>F: Enregistre la variante choisie
+    F->>API: POST /contents (log_id, variante)
+    API->>DB: Contenu + version + signal de préférence

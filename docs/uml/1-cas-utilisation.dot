@@ -1,0 +1,33 @@
+digraph UC {
+  graph [rankdir=LR, fontname="Arial", fontsize=16, nodesep=0.25, ranksep=1.1, pad=0.3, bgcolor=white];
+  node  [fontname="Arial", fontsize=13, color="#4a3fd0", fontcolor="#1b1846"];
+  edge  [color="#575873", arrowhead=none, fontname="Arial", fontsize=11, fontcolor="#575873"];
+
+  U [label="Utilisateur\n(gérant de PME,\nmarketeur)", shape=box, style="rounded,filled", fillcolor="#dcd9f8", width=1.8];
+  T [label="Testeur\n(étude utilisateurs)", shape=box, style="rounded,filled", fillcolor="#dcd9f8", width=1.8];
+  L [label="«système externe»\nFournisseur LLM\nGemini · OpenAI · Claude", shape=box, style="filled", fillcolor="#fdf3dd", color="#f0ae2e"];
+
+  subgraph cluster_s {
+    label="Système MarketGen AI"; labeljust="c"; style="rounded"; color="#c9cadc"; fontcolor="#1b1846";
+    node [shape=ellipse, style=filled, fillcolor="#eeedfc", width=2.6];
+    a  [label="S'inscrire / se connecter"];
+    b  [label="Gérer le profil de marque\n(produits, cibles, couleurs)"];
+    c  [label="Importer l'identité de marque\n(textes, site web, PDF)"];
+    d  [label="Générer un contenu\n(post, slogan, script, légende)"];
+    e  [label="Partir d'une photo produit"];
+    f  [label="Consulter le score qualité\net l'engagement prédit"];
+    g  [label="Éditer / régénérer une variante"];
+    h  [label="Créer un visuel"];
+    i  [label="Planifier une campagne\navec l'agent IA"];
+    j  [label="Organiser le calendrier"];
+    k  [label="Suivre le tableau de bord,\nexporter en CSV"];
+    m  [label="Passer l'étude utilisateurs"];
+  }
+
+  U -> {a b c d g h i j k};
+  T -> m;
+  d -> f [label="«include»", style=dashed, arrowhead=vee];
+  e -> d [label="«extend»", style=dashed, arrowhead=vee];
+  i -> d [label="«include»", style=dashed, arrowhead=vee];
+  {d e i} -> L;
+}

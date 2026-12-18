@@ -2,7 +2,9 @@
 
 Score sur 10 = 60 % jugement LLM (ton, clarté, pertinence cible, cohérence marque)
              + 40 % règles objectives (longueur, hashtags, appel à l'action, accroche).
-Le LLM juge reçoit toutes les variantes en un seul appel (coût maîtrisé) et renvoie du JSON.
+Chaque juge reçoit toutes les variantes en un seul appel (coût maîtrisé) et renvoie du JSON.
+Plusieurs juges (JUDGE_MODELS) peuvent noter les mêmes variantes : leurs notes sont moyennées et leur
+désaccord est mesuré, ce qui limite l'auto-complaisance d'un modèle qui se note lui-même.
 """
 import json
 import re
@@ -10,7 +12,7 @@ import re
 from pydantic import BaseModel, Field, ValidationError
 
 from app.ai.generator import extract_json
-from app.ai.llm import LLMError, LLMProvider
+from app.ai.llm import LLMError, LLMProvider, describe
 from app.ai.mock import mock_judge
 from app.ai.platforms import PLATFORMS, MarketingContent
 from app.ai.prompts import LANGUAGES, TONES, GenerationContext
@@ -102,43 +104,65 @@ def _judge_prompt(ctx: GenerationContext, contents: list[MarketingContent]) -> s
     return "\n".join(lines)
 
 
-def evaluate(provider: LLMProvider | None, ctx: GenerationContext,
-             contents: list[MarketingContent]) -> tuple[list[dict], str | None]:
-    """Renvoie (une évaluation par contenu, réponse brute du juge ou None).
-
-    Si le juge LLM est indisponible, le score repose uniquement sur les règles objectives.
-    """
-    llm_evals: dict[int, _Eval] = {}
-    raw = None
-    if provider is not None and contents:
-        bodies = [c.model_dump() for c in contents]
+def _ask_judge(provider: LLMProvider, ctx: GenerationContext,
+               contents: list[MarketingContent]) -> tuple[dict[int, _Eval], str | None]:
+    bodies = [c.model_dump() for c in contents]
+    evals: dict[int, _Eval] = {}
+    try:
+        raw = provider.complete_json(JUDGE_SYSTEM, _judge_prompt(ctx, contents),
+                                     mock=lambda: mock_judge(bodies), temperature=0.2)
+        data = extract_json(raw)
+    except (LLMError, json.JSONDecodeError, AttributeError):
+        return {}, None
+    for item in (data.get("evaluations", []) if isinstance(data, dict) else []):
         try:
-            raw = provider.complete_json(JUDGE_SYSTEM, _judge_prompt(ctx, contents),
-                                         mock=lambda: mock_judge(bodies), temperature=0.2)
-            data = extract_json(raw)
-            for item in data.get("evaluations", []):
-                try:
-                    ev = _Eval.model_validate(item)
-                    llm_evals[ev.index] = ev
-                except ValidationError:
-                    continue
-        except (LLMError, json.JSONDecodeError, AttributeError):
-            llm_evals = {}
+            ev = _Eval.model_validate(item)
+        except ValidationError:
+            continue
+        if 0 <= ev.index < len(contents):
+            evals[ev.index] = ev
+    return evals, raw
+
+
+def evaluate(judges: LLMProvider | list[LLMProvider] | None, ctx: GenerationContext,
+             contents: list[MarketingContent]) -> tuple[list[dict], str | None]:
+    """Renvoie (une évaluation par contenu, réponse brute du premier juge ou None).
+
+    `judges` : un fournisseur, une liste de fournisseurs (notes moyennées) ou None.
+    Si aucun juge ne répond, le score repose uniquement sur les règles objectives.
+    """
+    if judges is None:
+        judges = []
+    elif not isinstance(judges, list):
+        judges = [judges]
+
+    per_judge: list[tuple[str, dict[int, _Eval]]] = []
+    first_raw = None
+    if contents:
+        for judge in judges:
+            evals, raw = _ask_judge(judge, ctx, contents)
+            if evals:
+                per_judge.append((describe(judge), evals))
+                first_raw = first_raw or raw
 
     results = []
     for i, content in enumerate(contents):
         rules = rule_scores(content, ctx.platform, ctx.content_type)
         rule_avg = sum(rules.values()) / len(rules)
-        ev = llm_evals.get(i)
         criteria = {k: {"label": RULE_CRITERIA[k], "score": v, "source": "regle"} for k, v in rules.items()}
-        if ev:
-            llm_vals = {k: float(getattr(ev, k)) for k in LLM_CRITERIA}
+        answered = [(name, evals[i]) for name, evals in per_judge if i in evals]
+        spread = None
+        if answered:
+            llm_vals = {k: sum(float(getattr(ev, k)) for _, ev in answered) / len(answered) for k in LLM_CRITERIA}
             for k, v in llm_vals.items():
                 criteria[k] = {"label": LLM_CRITERIA[k], "score": round(v, 1), "source": "llm"}
             total = LLM_WEIGHT * (sum(llm_vals.values()) / len(llm_vals)) + (1 - LLM_WEIGHT) * rule_avg
+            if len(answered) > 1:
+                means = [sum(float(getattr(ev, k)) for k in LLM_CRITERIA) / len(LLM_CRITERIA) for _, ev in answered]
+                spread = round(max(means) - min(means), 1)
         else:
             total = rule_avg
-        suggestion = ev.suggestion if ev else ""
+        suggestion = next((ev.suggestion for _, ev in answered if ev.suggestion), "")
         if not suggestion:
             weakest = min(rules, key=rules.get)
             if rules[weakest] < 8:
@@ -149,5 +173,6 @@ def evaluate(provider: LLMProvider | None, ctx: GenerationContext,
                     "accroche": "Rendez la première phrase plus courte et plus intrigante.",
                 }[weakest]
         results.append({"total": round(total, 1), "criteria": criteria, "suggestion": suggestion,
-                        "judge": bool(ev)})
-    return results, raw
+                        "judge": bool(answered), "judges": [name for name, _ in answered],
+                        "judge_spread": spread})
+    return results, first_raw
