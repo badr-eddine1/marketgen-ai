@@ -60,12 +60,17 @@ def owned_profile(db: Session, user: User, profile_id: int) -> BusinessProfile:
     return profile
 
 
-def preferred_examples(db: Session, profile_id: int, platform: str, limit: int = 3) -> list[str]:
-    """Contenus que l'utilisateur a validés, corrigés ou mis en favori (IA-6), même plateforme d'abord."""
+def preferred_examples(db: Session, profile_id: int, platform: str, limit: int = 3,
+                       content_type: str | None = None) -> list[str]:
+    """Contenus que l'utilisateur a validés, corrigés ou mis en favori (IA-6), même plateforme d'abord.
+
+    Seuls les contenus du même type servent d'exemples : un post de 600 caractères ne doit pas
+    servir de modèle à un slogan de 8 mots."""
     edited = select(ContentVersion.content_id).where(ContentVersion.source == "utilisateur")
     rows = db.scalars(
         select(Content).where(
             Content.profile_id == profile_id,
+            *([Content.type == content_type] if content_type else []),
             or_(Content.id.in_(edited), Content.is_favorite.is_(True),
                 Content.status.in_(["pret", "planifie", "publie"])),
         ).order_by((Content.platform == platform).desc(), Content.updated_at.desc()).limit(limit)
@@ -117,7 +122,7 @@ def build_context(db: Session, user: User, *, profile_id: int, content_type: str
         content_type=content_type, objective=objective, language=language, variants=variants,
         product=product_dict, audience=audience, instructions=instructions,
         brand_examples=brand_examples,
-        preferred_examples=preferred_examples(db, profile.id, platform),
+        preferred_examples=preferred_examples(db, profile.id, platform, content_type=content_type),
         learned_preferences=learn_preferences(db, profile.id).rules,
         photo=photo,
     )

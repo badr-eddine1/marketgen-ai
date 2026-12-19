@@ -61,6 +61,15 @@ def chunk_text(text: str, max_chars: int = 900, overlap: int = 120) -> list[str]
     return [c.strip() for c in chunks if len(c.strip()) >= 20]
 
 
+# Agent identifié avec un lien de contact, comme le demandent de nombreux sites (dont Wikipédia),
+# qui refusent les requêtes anonymes de scripts.
+FETCH_HEADERS = {
+    "User-Agent": "MarketGenAI/1.0 (+https://github.com/badr-eddine1/marketgen-ai; brand importer) httpx",
+    "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "fr,ar;q=0.9,en;q=0.8",
+}
+
+
 def text_from_url(url: str) -> tuple[str, str]:
     """Télécharge une page web et en extrait le texte lisible. Renvoie (titre, texte)."""
     from bs4 import BeautifulSoup
@@ -68,11 +77,18 @@ def text_from_url(url: str) -> tuple[str, str]:
     if not re.match(r"^https?://", url):
         raise IngestError("L'URL doit commencer par http:// ou https://")
     try:
-        resp = httpx.get(url, timeout=20, follow_redirects=True,
-                         headers={"User-Agent": "Mozilla/5.0 (MarketGen AI brand importer)"})
+        resp = httpx.get(url, timeout=20, follow_redirects=True, headers=FETCH_HEADERS)
         resp.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        code = exc.response.status_code
+        if code in (401, 403, 429):
+            raise IngestError(
+                f"Le site refuse l'accès automatique à cette page (erreur {code}). Copiez son texte et "
+                "collez-le dans l'onglet « Texte / anciens posts »."
+            ) from exc
+        raise IngestError(f"Impossible de lire la page (erreur {code}).") from exc
     except httpx.HTTPError as exc:
-        raise IngestError(f"Impossible de lire la page : {exc}") from exc
+        raise IngestError(f"Impossible de joindre la page : {exc}") from exc
     soup = BeautifulSoup(resp.text, "html.parser")
     for tag in soup(["script", "style", "noscript", "svg", "nav", "footer", "form", "iframe"]):
         tag.decompose()

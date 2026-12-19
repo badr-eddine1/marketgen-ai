@@ -75,7 +75,7 @@ export default function PhotoPicker({ profile, photo, onChange, usePhoto, onUseP
       </div>
       {a.features.length > 0 && (
         <div className="flex flex-wrap gap-1">
-          {[...a.features, ...a.colors].slice(0, 7).map((f) => <span key={f} className="chip bg-white text-sand-700 ring-1 ring-sand-200">{f}</span>)}
+          {[...a.features, ...a.colors].slice(0, 7).map((f) => <span key={f} className="chip max-w-full whitespace-normal! rounded-xl! bg-white text-sand-700 ring-1 ring-sand-200">{f}</span>)}
         </div>
       )}
       {a.photo_tip && (

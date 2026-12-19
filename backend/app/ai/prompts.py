@@ -108,6 +108,34 @@ def _block(title: str, lines: list[str]) -> str:
     return f"## {title}\n{content}" if content else ""
 
 
+def _current_length(body: dict) -> int:
+    try:
+        from app.ai.platforms import MarketingContent
+        return len(MarketingContent.model_validate(body).full_text())
+    except Exception:
+        return len(str(body.get("text", "")))
+
+
+def _length_rules(content_type: str, rules) -> list[str]:
+    """Longueur et hashtags selon le type de contenu (le type prime sur la plateforme)."""
+    lo, hi = rules.ideal_chars
+    if content_type == "slogan":
+        return ["Longueur : `text` = UNE seule phrase de 2 à 10 mots, sans paragraphe ni emoji superflu ; "
+                "`hook` = une phrase courte qui l'introduit",
+                "Hashtags : 0 à 2, uniquement la marque"]
+    if content_type == "legende":
+        return [f"Longueur : 40 à 220 caractères au total (maximum absolu {rules.max_chars})",
+                f"Hashtags : au plus {rules.hashtags[1]}"]
+    if content_type == "description":
+        return [f"Longueur : 300 à 900 caractères (maximum absolu {rules.max_chars})",
+                "Hashtags : 0 à 3"]
+    return [f"Longueur : {lo} à {hi} caractères AU TOTAL, texte + CTA + hashtags compris "
+            f"(maximum absolu {rules.max_chars}). Vise plutôt {int(lo + (hi - lo) * 0.7)} : "
+            "au-delà de {hi}, raccourcis le texte.".replace("{hi}", str(hi)),
+            f"Hashtags : entre {rules.hashtags[0]} et {rules.hashtags[1]}, pertinents, mélange "
+            "de hashtags génériques, de niche et locaux"]
+
+
 def build_user_prompt(ctx: GenerationContext) -> str:
     rules = PLATFORMS[ctx.platform]
     blocks: list[str] = []
@@ -166,8 +194,8 @@ def build_user_prompt(ctx: GenerationContext) -> str:
         examples = "\n\n".join(f"« {e} »" for e in ctx.preferred_examples[:3])
         blocks.append(
             "## Contenus déjà validés ou corrigés par l'utilisateur (ses préférences)\n"
-            "Reprends leur style, leur longueur et leur structure : ils reflètent ce que l'utilisateur "
-            "préfère.\n" + examples
+            "Reprends leur style et leur structure : ils reflètent ce que l'utilisateur préfère.\n"
+            + examples
         )
 
     if ctx.learned_preferences:
@@ -177,10 +205,7 @@ def build_user_prompt(ctx: GenerationContext) -> str:
 
     blocks.append(_block(f"Plateforme : {rules.label}", [
         f"Style attendu : {rules.style}",
-        f"Longueur idéale : {rules.ideal_chars[0]} à {rules.ideal_chars[1]} caractères "
-        f"(maximum absolu {rules.max_chars})",
-        f"Hashtags : entre {rules.hashtags[0]} et {rules.hashtags[1]}, pertinents, mélange "
-        "de hashtags génériques, de niche et locaux",
+        *_length_rules(ctx.content_type, rules),
         f"Emojis : {rules.emojis}",
         f"Format du visuel : {rules.image_ratio}",
         f"Structure qui fonctionne : {PLATFORM_PATTERNS.get(ctx.platform, '')}",
@@ -195,6 +220,8 @@ def build_user_prompt(ctx: GenerationContext) -> str:
         task.append("Laisse `scenes` vide.")
     if ctx.instructions:
         task.append(f"Consigne de l'utilisateur : {ctx.instructions}")
+        task.append("La consigne de l'utilisateur prime sur les indications de longueur et de style "
+                    "ci-dessus.")
     blocks.append(_block("Tâche", task))
 
     if ctx.language in LANGUAGE_EXAMPLES:
@@ -208,7 +235,10 @@ def build_user_prompt(ctx: GenerationContext) -> str:
         blocks.append(
             "## Contenu existant à réécrire\n"
             + json.dumps(ctx.previous, ensure_ascii=False, indent=2)
-            + "\nApplique la consigne de l'utilisateur à ce contenu en gardant ce qui fonctionne."
+            + f"\nCe contenu fait {_current_length(ctx.previous)} caractères (texte + CTA + hashtags). "
+            "Applique la consigne de l'utilisateur à ce contenu en gardant ce qui fonctionne : "
+            "« plus court » veut dire nettement moins de caractères que ce chiffre, "
+            "« plus long » nettement plus."
         )
 
     blocks.append(
